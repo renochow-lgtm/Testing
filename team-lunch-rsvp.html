@@ -1,0 +1,303 @@
+<title>Team Lunch RSVP</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+  /* Layout: one centred column. Header, form card, live counts, then the response table. */
+  :root {
+    --bg: #f3f7f6;
+    --surface: #ffffff;
+    --fg: #14302b;
+    --muted: #5b7470;
+    --line: #d9e4e1;
+    --accent: #0e8a74;
+    --accent-fg: #ffffff;
+    --accent-soft: #dcf2ed;
+    --yes: #0e8a74;
+    --no: #c2453d;
+    --maybe: #b7791f;
+    --yes-soft: #dcf2ed;
+    --no-soft: #fbe4e1;
+    --maybe-soft: #fbefd5;
+    --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1a18; --surface: #162624; --fg: #e6f2ef; --muted: #93aca7; --line: #27403c;
+      --accent: #3fc8ae; --accent-fg: #06201b; --accent-soft: #1b3a35;
+      --yes: #4fd1b5; --no: #f08a82; --maybe: #e8b75a;
+      --yes-soft: #1b3a35; --no-soft: #43211f; --maybe-soft: #413219;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1a18; --surface: #162624; --fg: #e6f2ef; --muted: #93aca7; --line: #27403c;
+    --accent: #3fc8ae; --accent-fg: #06201b; --accent-soft: #1b3a35;
+    --yes: #4fd1b5; --no: #f08a82; --maybe: #e8b75a;
+    --yes-soft: #1b3a35; --no-soft: #43211f; --maybe-soft: #413219;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 16px; line-height: 1.5;
+    padding-block: 28px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  .wrap > * { min-width: 0; }
+
+  h1 { font-size: clamp(1.6rem, 6vw, 2.2rem); line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+  .sub { margin: 6px 0 0; color: var(--muted); }
+  h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 14px; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+
+  form { display: flex; flex-direction: column; gap: 18px; }
+  .field { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+  label, legend { font-size: 0.85rem; font-weight: 600; padding: 0; }
+  input[type="text"], textarea {
+    font: inherit; color: var(--fg); background: var(--bg); border: 1.5px solid var(--line);
+    border-radius: 10px; padding: 12px 14px; width: 100%;
+  }
+  textarea { resize: vertical; min-height: 84px; }
+  input[type="text"]:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+
+  /* Pill-style radio groups: big tap targets for phones */
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .choices label { position: relative; flex: 1 1 0; min-width: 96px; }
+  .choices input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .choices span {
+    display: block; text-align: center; padding: 12px 10px; border-radius: 10px; font-weight: 600; font-size: 0.95rem;
+    background: var(--bg); border: 1.5px solid var(--line); color: var(--fg); transition: background .12s, border-color .12s;
+  }
+  .choices input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); box-shadow: inset 0 0 0 1px var(--accent); }
+  .choices input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  button.primary {
+    font: inherit; font-weight: 700; cursor: pointer; border: 0; border-radius: 12px; padding: 14px 20px;
+    background: var(--accent); color: var(--accent-fg); min-height: 48px;
+  }
+  button.primary:hover { filter: brightness(1.06); }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .error { color: var(--no); font-size: 0.875rem; margin: 0; min-height: 1.2em; }
+
+  /* Counts */
+  .counts { display: grid; gap: 16px; }
+  .group-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .tile { border-radius: 12px; padding: 12px 8px; text-align: center; background: var(--bg); border: 1px solid var(--line); }
+  .tile .n { display: block; font-size: 1.9rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tile .l { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-top: 2px; }
+  .tile.yes { background: var(--yes-soft); border-color: transparent; } .tile.yes .n { color: var(--yes); }
+  .tile.no { background: var(--no-soft); border-color: transparent; } .tile.no .n { color: var(--no); }
+  .tile.maybe { background: var(--maybe-soft); border-color: transparent; } .tile.maybe .n { color: var(--maybe); }
+
+  /* Table */
+  .head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+  .head-row h2 { margin: 0; }
+  .total { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+  .table-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+  table { width: 100%; border-collapse: collapse; min-width: 480px; font-size: 0.95rem; }
+  th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; padding: 8px 10px; border-bottom: 1.5px solid var(--line); }
+  td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.name { font-weight: 600; }
+  td.notes { color: var(--muted); min-width: 120px; overflow-wrap: anywhere; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+  .pill.Yes { background: var(--yes-soft); color: var(--yes); }
+  .pill.No { background: var(--no-soft); color: var(--no); }
+  .pill.Maybe { background: var(--maybe-soft); color: var(--maybe); }
+  button.remove {
+    font: inherit; font-size: 0.8rem; cursor: pointer; background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 8px; padding: 6px 10px; min-height: 36px;
+  }
+  button.remove:hover { color: var(--no); border-color: var(--no); }
+  .empty { color: var(--muted); text-align: center; padding: 22px 8px; margin: 0; }
+  .hint { color: var(--muted); font-size: 0.8rem; margin: 0; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<main class="wrap">
+  <header>
+    <h1 id="page-title">Team Lunch — Friday 12:30pm</h1>
+    <p class="sub">Let us know if you're coming and what you'd like to eat.</p>
+  </header>
+
+  <section class="card" aria-labelledby="form-h">
+    <h2 id="form-h">Your RSVP</h2>
+    <form id="rsvp-form" novalidate>
+      <div class="field">
+        <label for="name">Your name</label>
+        <input type="text" id="name" name="name" autocomplete="name" placeholder="e.g. Priya Nair" maxlength="60">
+      </div>
+
+      <fieldset class="field">
+        <legend>Are you coming?</legend>
+        <div class="choices">
+          <label><input type="radio" name="attending" value="Yes" checked><span>Yes</span></label>
+          <label><input type="radio" name="attending" value="No"><span>No</span></label>
+          <label><input type="radio" name="attending" value="Maybe"><span>Maybe</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>Meal choice</legend>
+        <div class="choices">
+          <label><input type="radio" name="meal" value="Chicken" checked><span>Chicken</span></label>
+          <label><input type="radio" name="meal" value="Fish"><span>Fish</span></label>
+          <label><input type="radio" name="meal" value="Vegetarian"><span>Vegetarian</span></label>
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <label for="notes">Notes (allergies, plus-ones, anything else)</label>
+        <textarea id="notes" name="notes" maxlength="300" placeholder="Optional"></textarea>
+      </div>
+
+      <p class="error" id="form-error" role="alert"></p>
+      <button type="submit" class="primary">Submit RSVP</button>
+    </form>
+  </section>
+
+  <section class="card counts" aria-labelledby="counts-h">
+    <h2 id="counts-h" style="margin:0">Live counts</h2>
+    <div>
+      <p class="group-title"><span>Attending</span></p>
+      <div class="tiles">
+        <div class="tile yes"><span class="n" id="c-yes">0</span><span class="l">Yes</span></div>
+        <div class="tile no"><span class="n" id="c-no">0</span><span class="l">No</span></div>
+        <div class="tile maybe"><span class="n" id="c-maybe">0</span><span class="l">Maybe</span></div>
+      </div>
+    </div>
+    <div>
+      <p class="group-title"><span>Meals</span><span>Yes + Maybe only</span></p>
+      <div class="tiles">
+        <div class="tile"><span class="n" id="m-chicken">0</span><span class="l">Chicken</span></div>
+        <div class="tile"><span class="n" id="m-fish">0</span><span class="l">Fish</span></div>
+        <div class="tile"><span class="n" id="m-veg">0</span><span class="l">Vegetarian</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="resp-h">
+    <div class="head-row">
+      <h2 id="resp-h">Responses</h2>
+      <span class="total" id="total"></span>
+    </div>
+    <p class="empty" id="empty">No responses yet. Be the first to RSVP above.</p>
+    <div class="table-scroll" id="table-wrap" hidden>
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Coming?</th><th>Meal</th><th>Notes</th><th><span class="sr-only" style="position:absolute;left:-9999px">Remove</span></th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="hint">Responses are saved in this browser only.</p>
+</main>
+
+<script>
+  (function () {
+    var KEY = "team-lunch-rsvp-v1";
+    var responses = load();
+
+    var form = document.getElementById("rsvp-form");
+    var errorEl = document.getElementById("form-error");
+    var rowsEl = document.getElementById("rows");
+
+    function load() {
+      try {
+        var raw = localStorage.getItem(KEY);
+        var data = raw ? JSON.parse(raw) : [];
+        return Array.isArray(data) ? data : [];
+      } catch (e) { return []; }
+    }
+    function save() {
+      try { localStorage.setItem(KEY, JSON.stringify(responses)); } catch (e) { /* storage unavailable: page still works until refresh */ }
+    }
+
+    function cell(text, cls) {
+      var td = document.createElement("td");
+      if (cls) td.className = cls;
+      td.textContent = text;
+      return td;
+    }
+
+    function render() {
+      var c = { Yes: 0, No: 0, Maybe: 0 };
+      var m = { Chicken: 0, Fish: 0, Vegetarian: 0 };
+      responses.forEach(function (r) {
+        if (c[r.attending] !== undefined) c[r.attending]++;
+        if (r.attending !== "No" && m[r.meal] !== undefined) m[r.meal]++;
+      });
+      document.getElementById("c-yes").textContent = c.Yes;
+      document.getElementById("c-no").textContent = c.No;
+      document.getElementById("c-maybe").textContent = c.Maybe;
+      document.getElementById("m-chicken").textContent = m.Chicken;
+      document.getElementById("m-fish").textContent = m.Fish;
+      document.getElementById("m-veg").textContent = m.Vegetarian;
+      document.getElementById("total").textContent = responses.length + (responses.length === 1 ? " response" : " responses");
+
+      rowsEl.textContent = "";
+      responses.forEach(function (r, i) {
+        var tr = document.createElement("tr");
+        tr.appendChild(cell(r.name, "name"));
+        var tdA = document.createElement("td");
+        var pill = document.createElement("span");
+        pill.className = "pill " + r.attending;
+        pill.textContent = r.attending;
+        tdA.appendChild(pill);
+        tr.appendChild(tdA);
+        tr.appendChild(cell(r.meal));
+        tr.appendChild(cell(r.notes || "–", "notes"));
+        var tdX = document.createElement("td");
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "remove";
+        btn.textContent = "Remove";
+        btn.setAttribute("aria-label", "Remove " + r.name);
+        btn.addEventListener("click", function () {
+          responses.splice(i, 1);
+          save();
+          render();
+        });
+        tdX.appendChild(btn);
+        tr.appendChild(tdX);
+        rowsEl.appendChild(tr);
+      });
+
+      document.getElementById("empty").hidden = responses.length > 0;
+      document.getElementById("table-wrap").hidden = responses.length === 0;
+    }
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var name = form.elements["name"].value.trim();
+      if (!name) {
+        errorEl.textContent = "Please enter your name.";
+        form.elements["name"].focus();
+        return;
+      }
+      errorEl.textContent = "";
+      responses.push({
+        name: name,
+        attending: form.elements["attending"].value,
+        meal: form.elements["meal"].value,
+        notes: form.elements["notes"].value.trim()
+      });
+      save();
+      render();
+      form.elements["name"].value = "";
+      form.elements["notes"].value = "";
+      form.elements["attending"].value = "Yes";
+      form.elements["meal"].value = "Chicken";
+      form.elements["name"].focus();
+    });
+
+    form.elements["name"].addEventListener("input", function () { errorEl.textContent = ""; });
+    render();
+  })();
+</script>
