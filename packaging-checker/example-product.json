@@ -1,0 +1,16 @@
+{
+  "product_name": "Razer Example Headset",
+  "panels_per_page": 5,
+  "expected_languages": ["en", "fr", "es", "de", "it", "pt", "pl", "ru", "uk", "tr", "ja", "ko", "zh-Hans", "zh-Hant", "ar", "he", "da", "el"],
+  "expected_identifiers": ["RZ04-0000", "RC30-0000"],
+  "identifier_patterns": ["\\bR[ZC]\\d{2}-\\d{4,8}(?:-[A-Z0-9]{2,6})*\\b"],
+  "allowed_domains": ["razer.com"],
+  "copyright_year": 2027,
+  "min_font_pt": 4.0,
+  "bleed_mm": 3.0,
+  "safe_zone_mm": 3.0,
+  "reference_substitutions": {
+    "Razer Previous Headset": "Razer Example Headset",
+    "RZ04-9999": "RZ04-0000"
+  }
+}
