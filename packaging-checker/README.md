@@ -7,54 +7,59 @@ problems; it never approves a file. Sign-off stays with people.
 It works because InDesign PDFs keep their text live. If the text has been
 outlined or the PDF is a flat image, this tool cannot read it and says so.
 
-## Set up (once)
+## Start it (Windows)
 
-1. Install Python 3.10 or newer.
-2. In this folder, run:
+1. Install Python 3.10 or newer (python.org or the company software portal).
+   Tick "Add python.exe to PATH" in the installer.
+2. Double-click **Start Checker.bat**. The first run sets itself up, which
+   takes a minute or two and needs internet access once.
+3. The checker opens in the browser at `http://127.0.0.1:8765`.
+
+Keep the black window open while you use the page. Close it to stop.
+
+The page is served by your own computer and only answers on that computer.
+Files you drop on it are not uploaded anywhere.
+
+## Use the page
+
+1. **Files.** Drop in the artwork PDF. Optionally add the last approved PDF
+   (to list what changed) and the approved copy in Word or Excel.
+2. **Product details.** Say what the artwork should contain: product name,
+   model codes, languages, panels per page. "Fill in from artwork" gives a
+   starting point read off the PDF itself. Correct it against the approved
+   spec, because until you do, it only confirms the artwork agrees with itself.
+   "Save" keeps the details for next time, in the `products` folder.
+3. **Run check.** Findings appear on the right. Click a finding to see that
+   spot on the artwork. Click Fail / Check manually / Pass to filter.
+
+For a new variant, put the expected swaps under "Expected changes from the
+reference" (old product name => new, old model code => new). Everything else
+that differs from the approved PDF is listed.
+
+Approved copy: every cell or paragraph of 12 characters or more must appear
+word-for-word on the artwork. Line breaks and curly quotes are ignored.
+
+## Command line (optional)
+
+The same checks run without the page, which suits batches:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## Use
-
-**1. Draft a config for the product** (once per product):
-
 ```bash
 python ipig_check.py init MyProduct_IPIG.pdf -o myproduct.json
 ```
 
-Open `myproduct.json` and correct it against the approved spec. The draft is
-read off the artwork itself, so until you correct it, it proves nothing.
-Set `product_name` and `panels_per_page`. See `example-product.json`.
-
-**2. Check an artwork:**
-
 ```bash
-python ipig_check.py check MyProduct_IPIG.pdf --config myproduct.json
+python ipig_check.py check MyProduct_IPIG.pdf --config myproduct.json --reference Approved_IPIG.pdf --master copy.xlsx legal.docx
 ```
 
-**3. Compare against the last approved IPIG** (best for a new variant):
-
-```bash
-python ipig_check.py check New_IPIG.pdf --config new.json --reference Approved_IPIG.pdf
-```
-
-Put the expected changes in `reference_substitutions` (old product name to new,
-old model code to new). Everything else that differs is listed.
-
-**4. Compare against approved copy in Word or Excel:**
-
-```bash
-python ipig_check.py check MyProduct_IPIG.pdf --config myproduct.json --master copy.xlsx legal.docx
-```
-
-Every cell or paragraph of 12 characters or more must appear word-for-word on
-the artwork. Line breaks and curly quotes are ignored.
+See `example-product.json` for the config format.
 
 ## Output
 
-Two files, written next to the PDF (or to the folder given with `-o`):
+Two files, downloaded from the page (or written next to the PDF on the command line):
 
 - `<name>_report.xlsx`: one row per finding with Check, Result, Location,
   Confidence, Evidence.
@@ -88,4 +93,5 @@ Two files, written next to the PDF (or to the folder given with `-o`):
 python -m pytest test_ipig_check.py
 ```
 
-The tests build a small artwork with known errors and confirm each is caught.
+The tests build a small artwork with known errors and confirm each is caught,
+through both the command line and the web page.

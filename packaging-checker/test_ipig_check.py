@@ -78,3 +78,46 @@ def test_reference_diff_and_master(tmp_path):
     assert sum(c == "Changed vs approved reference" for c, _, _ in rows) == 1
     assert has(rows, "Copy matches approved master", ic.FAIL, "Nässe")
     assert has(rows, "Copy matches approved master", ic.MANUAL, "1 of 2")
+
+
+def test_web_page_runs_a_check(tmp_path):
+    import base64
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    import web_app
+
+    build(tmp_path / "bad.pdf", [EN, ("FRANCAIS", FR[1]), DE], bleed=False)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), web_app.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def post(path, body, headers={"X-Artwork-Checker": "1"}):
+        req = urllib.request.Request(base + path, json.dumps(body).encode(), headers)
+        return json.loads(opener.open(req).read())
+
+    try:
+        pdf = {"name": "bad.pdf", "data": base64.b64encode((tmp_path / "bad.pdf").read_bytes()).decode()}
+        assert "fr" in post("/api/draft", {"pdf": pdf})["config"]["expected_languages"]
+        result = post("/api/check", {"pdf": pdf, "config": CFG})
+        assert result["counts"]["fail"] >= 2
+        assert any("FRANCAIS" in f["evidence"] for f in result["findings"])
+        n = next(f["n"] for f in result["findings"] if f["preview"])
+        assert opener.open(f"{base}/job/{result['job']}/preview/{n}").read()[:4] == b"\x89PNG"
+        assert opener.open(f"{base}/job/{result['job']}/report").read()[:2] == b"PK"
+        for bad in ({"pdf": {"name": "x.exe", "data": ""}}, {"pdf": {"name": "x.pdf", "data": "bm90IGEgcGRm"}}):
+            try:
+                post("/api/check", bad)
+                raise AssertionError("bad upload was accepted")
+            except urllib.error.HTTPError as err:
+                assert err.code == 400 and json.loads(err.read())["error"]
+        try:  # a post without the page's own header (another site's form) is refused
+            post("/api/check", {"pdf": pdf}, headers={})
+            raise AssertionError("cross-site post was accepted")
+        except urllib.error.HTTPError as err:
+            assert err.code == 403
+    finally:
+        server.shutdown()

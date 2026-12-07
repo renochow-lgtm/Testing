@@ -687,7 +687,7 @@ def read_master(path: Path) -> list[tuple[str, str]]:
                     items += [(f"{path.name} › table {t} row {r} col {c}", part)
                               for part in cell.text.splitlines() if part.strip()]
     else:
-        raise SystemExit(f"Master file must be .xlsx or .docx: {path}")
+        raise ValueError(f"Master file must be .xlsx or .docx: {path.name}")
     seen, unique = set(), []
     for label, text in items:
         if squash(text) not in seen:
@@ -791,20 +791,30 @@ def write_report(findings: list[Finding], doc: Doc, out_dir: Path, meta: dict) -
 
 
 # ----------------------------------------------------------------------- cli
-def load_config(path: Path | None) -> dict:
-    cfg = dict(DEFAULT_CONFIG)
-    if path:
-        user = json.loads(path.read_text(encoding="utf-8"))
-        unknown = set(user) - set(cfg)
-        if unknown:
-            raise SystemExit(f"Unknown config key(s): {', '.join(sorted(unknown))}")
-        cfg.update(user)
+def merge_config(user: dict) -> dict:
+    cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    unknown = set(user) - set(cfg)
+    if unknown:
+        raise ValueError(f"Unknown config key(s): {', '.join(sorted(unknown))}")
+    cfg.update(user)
+    for pat in cfg["identifier_patterns"]:
+        try:
+            re.compile(pat)
+        except re.error as err:
+            raise ValueError(f"Code pattern {pat!r} is not valid: {err}")
     return cfg
 
 
-def cmd_init(args) -> int:
-    doc = load(args.pdf)
-    cfg = dict(DEFAULT_CONFIG)
+def load_config(path: Path | None) -> dict:
+    try:
+        return merge_config(json.loads(path.read_text(encoding="utf-8")) if path else {})
+    except ValueError as err:
+        raise SystemExit(str(err))
+
+
+def draft_config(doc: Doc) -> dict:
+    """A starting config read off the artwork itself. It proves nothing until corrected."""
+    cfg = json.loads(json.dumps(DEFAULT_CONFIG))
     seen = defaultdict(int)
     for blk in doc.blocks:
         code, prob = detect_language(blk.text)
@@ -819,8 +829,44 @@ def cmd_init(args) -> int:
     cfg["allowed_domains"] = sorted({".".join(d.split(".")[-2:]) for d in doms})
     years = re.findall(r"©\s*(20\d{2})", text)
     cfg["copyright_year"] = int(years[0]) if years else None
+    return cfg
+
+
+def run_check(pdf: Path, cfg: dict, out_dir: Path, reference: Path | None = None, masters=(),
+              min_master_chars: int = 12, config_label: str = "") -> tuple[list[Finding], Path, Path, Doc]:
+    """Run every check and write both reports. Findings come back in report order,
+    so finding number N is findings[N - 1]."""
+    doc = load(pdf)
+    if not doc.lines:
+        raise ValueError("No live text in this PDF (outlined or rasterised). This checker cannot read it.")
+    loc = Locator(doc, cfg["panels_per_page"])
+    findings = check_preflight(doc, cfg, loc) + check_languages(doc, cfg) + check_copy(doc, cfg)
+    meta = {"Config": config_label or "none (defaults)"}
+    if reference:
+        findings += check_reference(doc, load(reference), cfg)
+        meta["Approved reference"] = reference.name
+    if masters:
+        findings += check_master(doc, list(masters), min_master_chars)
+        meta["Master copy"] = ", ".join(p.name for p in masters)
+    seen, unique = set(), []
+    for f in findings:
+        key = (f.check, f.result, f.page, tuple(round(v) for v in f.bbox) if f.bbox else None, f.evidence)
+        if key not in seen:
+            seen.add(key)
+            unique.append(f)
+    for f in unique:
+        f.location = loc.describe(f.page, f.bbox)
+        if f.confidence < 90 and f.result == FAIL:
+            f.result = MANUAL
+    findings = sorted(unique, key=lambda f: (ORDER[f.result], f.page if f.page is not None else -1, f.check))
+    xlsx, annotated = write_report(findings, doc, out_dir, meta)
+    return findings, xlsx, annotated, doc
+
+
+def cmd_init(args) -> int:
+    doc = load(args.pdf)
+    cfg = draft_config(doc)
     t = doc.pdf[0].trimbox
-    cfg["panels_per_page"] = 0
     out = args.output or args.pdf.with_suffix(".json")
     out.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Draft config written to {out}")
@@ -834,33 +880,15 @@ def cmd_check(args) -> int:
     cfg = load_config(args.config)
     if args.panels:
         cfg["panels_per_page"] = args.panels
-    doc = load(args.pdf)
-    if not doc.lines:
-        raise SystemExit("No live text in this PDF (outlined or rasterised). This checker cannot read it.")
-    loc = Locator(doc, cfg["panels_per_page"])
-    findings = check_preflight(doc, cfg, loc) + check_languages(doc, cfg) + check_copy(doc, cfg)
-    meta = {"Config": str(args.config) if args.config else "none (defaults)"}
-    if args.reference:
-        findings += check_reference(doc, load(args.reference), cfg)
-        meta["Approved reference"] = args.reference.name
-    if args.master:
-        findings += check_master(doc, args.master, args.min_master_chars)
-        meta["Master copy"] = ", ".join(p.name for p in args.master)
-    seen, unique = set(), []
-    for f in findings:
-        key = (f.check, f.result, f.page, tuple(round(v) for v in f.bbox) if f.bbox else None, f.evidence)
-        if key not in seen:
-            seen.add(key)
-            unique.append(f)
-    findings = unique
-    for f in findings:
-        f.location = loc.describe(f.page, f.bbox)
-        if f.confidence < 90 and f.result == FAIL:
-            f.result = MANUAL
-    xlsx, pdf = write_report(findings, doc, args.output or args.pdf.parent, meta)
+    try:
+        findings, xlsx, pdf, doc = run_check(args.pdf, cfg, args.output or args.pdf.parent, args.reference,
+                                             args.master or (), args.min_master_chars,
+                                             str(args.config) if args.config else "")
+    except ValueError as err:
+        raise SystemExit(str(err))
     counts = Counter(f.result for f in findings)
     print(f"{doc.path.name}: {counts[FAIL]} fail, {counts[MANUAL]} check manually, {counts[PASS]} pass")
-    for f in sorted(findings, key=lambda f: ORDER[f.result]):
+    for f in findings:
         if f.result != PASS:
             print(f"  [{f.result:<14}] {f.check} | {f.location} | {f.evidence[:150]}")
     print(f"Report:    {xlsx}\nAnnotated: {pdf}")
