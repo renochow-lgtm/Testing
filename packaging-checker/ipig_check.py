@@ -28,6 +28,9 @@ from pathlib import Path
 
 import pymupdf
 
+import codes
+import graphics
+
 try:
     from py3langid.langid import MODEL_FILE, LanguageIdentifier
 except ImportError:  # language detection degrades to script-only
@@ -71,6 +74,7 @@ DEFAULT_CONFIG = {
     "bleed_mm": 3.0,
     "safe_zone_mm": 3.0,
     "reference_substitutions": {},
+    "required_logos": [],
 }
 
 
@@ -103,6 +107,7 @@ class Finding:
     bbox: tuple | None = None
     ref: str = ""
     location: str = ""
+    source: str = "Rules"
 
 
 @dataclass
@@ -730,50 +735,281 @@ def check_master(doc: Doc, masters: list[Path], min_chars: int) -> list[Finding]
     return out
 
 
+def check_logos(doc: Doc, cfg: dict, library: "graphics.LogoLibrary | None", found: list) -> list[Finding]:
+    """Regulatory and brand marks against the approved logo library, by shape."""
+    out = []
+    shown = [g for g in found if g.kind != "group"]
+    if library is None or not library.names:
+        out.append(Finding("Logos and marks", MANUAL,
+                           f"{len(shown)} graphics found on the artwork, but the logo library is empty, so none "
+                           "could be identified. Add approved logos to the library, or check them by eye / with the AI pack.",
+                           50, ref="A3.1"))
+        return out
+    for problem in library.problems:
+        out.append(Finding("Logo library", MANUAL, problem, 80, ref="A3.1.8"))
+    library.identify(doc.pdf, found)
+    required = cfg["required_logos"]
+    for name in required:
+        if name not in library.shapes:
+            out.append(Finding("Required logo present", MANUAL,
+                               f"\"{name}\" is required but there is no file of that name in the logo library", 80, ref="A3.1.1"))
+            continue
+        hits = sorted((g for g in found if g.name == name), key=lambda g: -g.score)
+        sure = [g for g in hits if g.score >= graphics.MATCH]
+        if sure:
+            # a mark and the pair it belongs to are the same sighting: count each place once
+            places = []
+            for g in sure:
+                if not any(pymupdf.Rect(g.bbox).intersects(pymupdf.Rect(o.bbox)) and g.page == o.page for o in places):
+                    places.append(g)
+            best = places[0]
+            out.append(Finding("Required logo present", PASS,
+                               f"{name}: found {len(places)} time(s), {best.score:.0%} match to the approved file",
+                               100, best.page, best.bbox, "A3.1.1"))
+            rule = library.rules.get(name, {})
+            for g in places:
+                height = (g.bbox[3] - g.bbox[1]) / PT_PER_MM
+                if rule.get("min_height_mm") and height < rule["min_height_mm"] - 0.05:
+                    out.append(Finding("Logo minimum size", FAIL,
+                                       f"{name} is {height:.1f} mm tall; minimum is {rule['min_height_mm']:g} mm",
+                                       100, g.page, g.bbox, "A3.1.3"))
+                elif rule.get("min_height_mm"):
+                    out.append(Finding("Logo minimum size", PASS,
+                                       f"{name} is {height:.1f} mm tall (minimum {rule['min_height_mm']:g} mm)",
+                                       100, g.page, g.bbox, "A3.1.3"))
+                space = rule.get("clear_space_mm")
+                if space and getattr(g, "_share", 1) > 0.9:
+                    box = pymupdf.Rect(g.bbox) + (-space * PT_PER_MM,) * 2 + (space * PT_PER_MM,) * 2
+                    crowd = [ln for ln in doc.lines if ln.page == g.page and box.intersects(pymupdf.Rect(ln.bbox))
+                             and not pymupdf.Rect(g.bbox).contains(pymupdf.Rect(ln.bbox))]
+                    if crowd:
+                        out.append(Finding("Logo clear space", MANUAL,
+                                           f"Text within {space:g} mm of {name}: \"{clip(crowd[0].text, 50)}\"",
+                                           85, g.page, g.bbox, "A3.1.3"))
+        elif hits:
+            g = hits[0]
+            out.append(Finding("Required logo present", MANUAL,
+                               f"{name}: no exact match, but a graphic is {g.score:.0%} similar. It may be a different "
+                               "version, distorted, or a look-alike mark.", int(g.score * 100), g.page, g.bbox, "A3.1.2"))
+        else:
+            out.append(Finding("Required logo present", FAIL, f"{name} was not found on the artwork", 90, ref="A3.1.1"))
+    if required:
+        extra = sorted({g.name for g in found if g.name and g.score >= graphics.MATCH} - set(required))
+        for name in extra:
+            g = max((g for g in found if g.name == name), key=lambda g: g.score)
+            out.append(Finding("Logo not in the required list", MANUAL,
+                               f"{name} is on the artwork but is not required for this product", 85, g.page, g.bbox, "A3.1.1"))
+    else:
+        seen = sorted({g.name for g in found if g.name and g.score >= graphics.MATCH})
+        out.append(Finding("Logos and marks", MANUAL,
+                           "No required logos chosen in the product details. Library logos found: "
+                           + (", ".join(seen) or "none"), 80, ref="A3.1.1"))
+    return out
+
+
+def check_barcodes(doc: Doc, cfg: dict, barcodes: list | None, master: tuple | None, master_name: str = "") -> list[Finding]:
+    """Barcodes and QR codes as a scanner reads them, the numbers printed on the
+    artwork, and both against the product-code master."""
+    out = []
+    if barcodes is None:
+        out.append(Finding("Barcodes and QR codes", MANUAL,
+                           "The barcode reader is not installed, so barcodes and QR codes were not read. "
+                           "Run the installer again.", 50, ref="A3.2.4"))
+        barcodes = []
+    printed = codes.printed_numbers(doc.lines)
+    linear = [b for b in barcodes if b.format in ("EAN13", "UPCA", "EAN8", "UPCE", "ITF14", "ITF")]
+    allowed = [d.lower() for d in cfg["allowed_domains"]]
+
+    for b in barcodes:
+        if b in linear:
+            continue
+        m = re.match(r"https?://([^/?#]+)", b.text, re.I)
+        if m:
+            host = m.group(1).lower()
+            ok = any(host == a or host.endswith("." + a) for a in allowed)
+            out.append(Finding("QR code destination", PASS if ok else MANUAL,
+                               f"{b.format} opens {b.text}" + ("" if ok else f" ({host} is not in the allowed web domains)"),
+                               100 if ok else 85, b.page, b.bbox, "A3.4"))
+        else:
+            out.append(Finding("QR code destination", MANUAL, f"{b.format} contains: {clip(b.text, 120)}",
+                               85, b.page, b.bbox, "A3.4"))
+
+    on_art = {}  # number -> (page, bbox) of where it is, bars first
+    for b in linear:
+        on_art.setdefault(b.text, (b.page, b.bbox))
+        if codes.forms(b.text) & set(printed):
+            out.append(Finding("Barcode matches printed number", PASS,
+                               f"{b.format} bars and the printed digits both read {b.text}", 100, b.page, b.bbox, "A3.2.5"))
+        else:
+            near = difflib.get_close_matches(b.text, list(printed), n=1, cutoff=0.7)
+            out.append(Finding("Barcode matches printed number", FAIL,
+                               f"The bars encode {b.text}, but "
+                               + (f"the printed number reads {near[0]}" if near else "that number is not printed on the artwork"),
+                               100, b.page, b.bbox, "A3.2.5"))
+        if b.format in ("EAN13", "UPCA"):
+            width = (b.bbox[2] - b.bbox[0]) / PT_PER_MM
+            mag = width / codes.EAN13_NOMINAL_MM
+            if mag < codes.MIN_MAGNIFICATION - 0.02:
+                out.append(Finding("Barcode size", FAIL,
+                                   f"{b.format} is {width:.1f} mm wide, {mag:.0%} of nominal. Minimum is "
+                                   f"{codes.MIN_MAGNIFICATION:.0%} ({codes.EAN13_NOMINAL_MM * codes.MIN_MAGNIFICATION:.1f} mm).",
+                                   95, b.page, b.bbox, "A3.2.4"))
+            else:
+                out.append(Finding("Barcode size", PASS, f"{b.format} is {width:.1f} mm wide, {mag:.0%} of nominal",
+                                   100, b.page, b.bbox, "A3.2.4"))
+        if b.quiet_ok is False:
+            out.append(Finding("Barcode quiet zone", MANUAL,
+                               f"Something sits inside the clear margin beside the {b.format} barcode", 80, b.page, b.bbox, "A3.2.4"))
+    for number, lines in printed.items():
+        if codes.valid_gtin(number):
+            on_art.setdefault(number, (lines[0].page, lines[0].bbox))
+
+    if master is None:
+        for number, lines in printed.items():
+            if not codes.valid_gtin(number) and len(number) in (12, 13):
+                out.append(Finding("Printed EAN / UPC check digit", MANUAL,
+                                   f"{number} looks like an EAN / UPC but fails its check digit "
+                                   f"(last digit would be {codes.check_digit(number[:-1])})", 80, lines[0].page, lines[0].bbox, "A3.2.1"))
+        return out
+
+    rows, problems = master
+    for problem in problems[:25]:
+        out.append(Finding("Product-code master file", FAIL, f"{master_name}: {problem}", 100, ref="A3.2.1"))
+    flat = doc.flat.casefold()
+    mine = [r for r in rows if squash(r["product_code"]).casefold() in flat]
+    owner = {}
+    for r in rows:
+        for kind in ("ean", "upc"):
+            if codes.valid_gtin(r[kind]):
+                owner.setdefault(r[kind], []).append(r)
+    all_codes = list(owner)
+    if not mine:
+        out.append(Finding("Product code against master", MANUAL,
+                           f"None of the {len(rows)} product codes in {master_name} appear on this artwork", 85, ref="A3.2.2"))
+    if not on_art and not any(len(n) in (11, 12, 13) for n in printed):
+        if mine:
+            out.append(Finding("Product code against master", PASS,
+                               "Product code(s) on the artwork are in the master: "
+                               + ", ".join(r["product_code"] for r in mine) + ". No EAN / UPC is printed on this artwork.",
+                               ref="A3.2.2"))
+        return out
+    art_forms = {form: pos for number, pos in on_art.items() for form in codes.forms(number)}
+    for r in mine:
+        has_one = any(codes.valid_gtin(r[k]) and r[k] in art_forms for k in ("ean", "upc"))
+        for kind in ("ean", "upc"):
+            code = r[kind]
+            if not codes.valid_gtin(code):
+                continue
+            if code in art_forms:
+                page, bbox = art_forms[code]
+                out.append(Finding(f"{kind.upper()} against master", PASS, f"{r['product_code']}: {kind.upper()} {code} is on the artwork",
+                                   100, page, bbox, "A3.2.2"))
+            elif code.lstrip("0") != code and code.lstrip("0") in printed:
+                ln = printed[code.lstrip("0")][0]
+                out.append(Finding(f"{kind.upper()} against master", FAIL,
+                                   f"{r['product_code']}: printed as {code.lstrip('0')}; the leading zero of {code} is missing",
+                                   100, ln.page, ln.bbox, "A3.2.3"))
+            elif has_one:
+                out.append(Finding(f"{kind.upper()} against master", MANUAL,
+                                   f"{r['product_code']}: the master also lists {kind.upper()} {code}, which is not on this artwork. "
+                                   "Fine if this version carries only one of the two.", 85, ref="A3.2.2"))
+            else:
+                out.append(Finding(f"{kind.upper()} against master", FAIL,
+                                   f"{r['product_code']}: {kind.upper()} {code} from the master is not on the artwork", 100, ref="A3.2.2"))
+        if r["description"]:
+            ok = squash(r["description"]).casefold() in flat
+            out.append(Finding("Description against master", PASS if ok else MANUAL,
+                               f"{r['product_code']}: \"{clip(r['description'], 90)}\" " + ("is on the artwork" if ok else "was not found word-for-word"),
+                               100 if ok else 85, ref="A3.2.2"))
+    mine_codes = {r["product_code"] for r in mine}
+    done = set()
+    for number, (page, bbox) in on_art.items():
+        if codes.forms(number) & done:
+            continue
+        done |= codes.forms(number)
+        owners = next((owner[f] for f in codes.forms(number) if f in owner), None)
+        if owners and not mine_codes & {o["product_code"] for o in owners}:
+            out.append(Finding("Barcode belongs to this product", FAIL,
+                               f"{number} belongs to {owners[0]['product_code']} in the master, not to this artwork's product",
+                               100, page, bbox, "A3.2.5"))
+        elif not owners:
+            near = difflib.get_close_matches(number, all_codes, n=1, cutoff=0.8)
+            out.append(Finding("Barcode belongs to this product", FAIL,
+                               f"{number} is not in the master"
+                               + (f". Closest is {near[0]} ({owner[near[0]][0]['product_code']})" if near else ""),
+                               100, page, bbox, "A3.2.2"))
+    for number, lines in printed.items():
+        if not codes.valid_gtin(number) and len(number) in (12, 13) and number not in art_forms:
+            near = difflib.get_close_matches(number, all_codes, n=1, cutoff=0.8)
+            out.append(Finding("Printed EAN / UPC check digit", FAIL if near else MANUAL,
+                               f"{number} fails its check digit" + (f". The master has {near[0]}" if near else ""),
+                               100 if near else 80, lines[0].page, lines[0].bbox, "A3.2.1"))
+    return out
+
+
 # -------------------------------------------------------------------- output
 ORDER = {FAIL: 0, MANUAL: 1, PASS: 2}
 FILL = {FAIL: "F8CBAD", MANUAL: "FFE699", PASS: "C6E0B4"}
+NOTE = ("Rules check of the PDF's live text, vector graphics and barcodes, plus any AI findings pasted in (marked AI). "
+        "It does not judge colour, Pantone, CMF or dielines. A logo match is by shape only. It flags; it does not "
+        "approve. Human sign-off stays mandatory.")
+HEAD = ["#", "Check", "Result", "Location", "Confidence", "Evidence", "Source", "Requirement"]
 
 
-def write_report(findings: list[Finding], doc: Doc, out_dir: Path, meta: dict) -> tuple[Path, Path]:
-    import openpyxl
+def sort_findings(findings: list[Finding]) -> list[Finding]:
+    return sorted(findings, key=lambda f: (ORDER[f.result], f.page if f.page is not None else -1, f.check))
+
+
+def _findings_sheet(ws, rows: list[list], result_col: int) -> None:
     from openpyxl.styles import Alignment, Font, PatternFill
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    findings = sorted(findings, key=lambda f: (ORDER[f.result], f.page if f.page is not None else -1, f.check))
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Findings"
-    ws.append(["#", "Check", "Result", "Location", "Confidence", "Evidence", "Requirement"])
-    for i, f in enumerate(findings, 1):
-        ws.append([i, f.check, f.result, f.location, f.confidence / 100, f.evidence, f.ref])
-        ws.cell(row=i + 1, column=3).fill = PatternFill("solid", fgColor=FILL[f.result])
-        ws.cell(row=i + 1, column=5).number_format = "0%"
-        ws.cell(row=i + 1, column=6).alignment = Alignment(wrap_text=True, vertical="top")
-    for col, width in zip("ABCDEFG", (5, 34, 15, 34, 11, 110, 12)):
-        ws.column_dimensions[col].width = width
+    for r, row in enumerate(rows, 2):
+        ws.append(row)
+        ws.cell(row=r, column=result_col).fill = PatternFill("solid", fgColor=FILL[row[result_col - 1]])
+        ws.cell(row=r, column=result_col + 2).number_format = "0%"
+        ws.cell(row=r, column=result_col + 3).alignment = Alignment(wrap_text=True, vertical="top")
     for cell in ws[1]:
         cell.font = Font(bold=True)
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions
 
+
+def _summary_sheet(wb, rows: list[tuple]) -> None:
+    from openpyxl.styles import Alignment, Font
     sm = wb.create_sheet("Summary", 0)
-    counts = Counter(f.result for f in findings)
-    rows = [("Artwork", doc.path.name), ("Pages", len(doc.pdf)), *meta.items(), ("", ""),
-            (FAIL, counts[FAIL]), (MANUAL, counts[MANUAL]), (PASS, counts[PASS]), ("", ""),
-            ("Note", "Rules-based check of the PDF's live text and structure. It does not check logos, colour, "
-                     "Pantone, dielines or anything that is outlined or rasterised. It flags; it does not approve. "
-                     "Human sign-off stays mandatory.")]
     for row in rows:
         sm.append(row)
-    sm.column_dimensions["A"].width = 22
-    sm.column_dimensions["B"].width = 120
+    sm.column_dimensions["A"].width = 34
+    for col in "BCDE":
+        sm.column_dimensions[col].width = 18
     for r in range(1, sm.max_row + 1):
         sm.cell(row=r, column=1).font = Font(bold=True)
-        sm.cell(row=r, column=2).alignment = Alignment(wrap_text=True, vertical="top", horizontal="left")
-    xlsx = out_dir / f"{doc.path.stem}_report.xlsx"
-    wb.save(xlsx)
+        sm.cell(row=r, column=2).alignment = Alignment(wrap_text=len(rows[r - 1]) == 2 and len(str(rows[r - 1][1])) > 60,
+                                                       vertical="top", horizontal="left")
+    return sm
 
+
+def write_xlsx(findings: list[Finding], name: str, pages: int, meta: dict, path: Path) -> Path:
+    """One artwork's report. Finding number N is row N of the Findings sheet."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Findings"
+    ws.append(HEAD)
+    _findings_sheet(ws, [[i, f.check, f.result, f.location, f.confidence / 100, f.evidence, f.source, f.ref]
+                         for i, f in enumerate(findings, 1)], 3)
+    for col, width in zip("ABCDEFGH", (5, 34, 15, 34, 11, 110, 9, 12)):
+        ws.column_dimensions[col].width = width
+    counts = Counter(f.result for f in findings)
+    sm = _summary_sheet(wb, [("Artwork", name), ("Pages", pages), *meta.items(), ("", ""),
+                             (FAIL, counts[FAIL]), (MANUAL, counts[MANUAL]), (PASS, counts[PASS]), ("", ""),
+                             ("Note", NOTE)])
+    sm.column_dimensions["B"].width = 120
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    return path
+
+
+def write_annotated(doc: Doc, findings: list[Finding], path: Path) -> Path:
     colour = {FAIL: (0.9, 0.1, 0.1), MANUAL: (1, 0.6, 0)}
     for i, f in enumerate(findings, 1):
         if f.bbox and f.result in colour and f.page is not None:
@@ -785,9 +1021,49 @@ def write_report(findings: list[Finding], doc: Doc, out_dir: Path, meta: dict) -
             annot.set_info(title=f"#{i} {f.result}", content=f"{f.check}\n{f.evidence}")
             annot.update()
             page.insert_text((rect.x0, rect.y0 - 1), f"#{i}", fontsize=5, color=colour[f.result])
-    pdf = out_dir / f"{doc.path.stem}_annotated.pdf"
-    doc.pdf.save(pdf, garbage=3, deflate=True)
-    return xlsx, pdf
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc.pdf.save(path, garbage=3, deflate=True)
+    return path
+
+
+def write_batch_xlsx(results: list, differences: list[tuple], path: Path) -> Path:
+    """One workbook for several artworks: totals per file, every finding, and what
+    differs between the files."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Findings"
+    ws.append(["Artwork", *HEAD])
+    _findings_sheet(ws, [[r.name, i, f.check, f.result, f.location, f.confidence / 100, f.evidence, f.source, f.ref]
+                         for r in results for i, f in enumerate(r.findings, 1)], 4)
+    for col, width in zip("ABCDEFGHI", (34, 5, 34, 15, 34, 11, 110, 9, 12)):
+        ws.column_dimensions[col].width = width
+    rows = [("Artwork", FAIL, MANUAL, PASS)]
+    for r in results:
+        c = Counter(f.result for f in r.findings)
+        rows.append((r.name, c[FAIL], c[MANUAL], c[PASS]))
+    rows += [("", ""), ("Note", NOTE)]
+    sm = _summary_sheet(wb, rows)
+    sm.merge_cells(start_row=sm.max_row, start_column=2, end_row=sm.max_row, end_column=8)
+    sm.row_dimensions[sm.max_row].height = 60
+    sm.cell(row=sm.max_row, column=2).alignment = openpyxl.styles.Alignment(wrap_text=True, vertical="top")
+    for cell in sm[1]:
+        cell.font = openpyxl.styles.Font(bold=True)
+    if len(results) > 1:
+        df = wb.create_sheet("Differences")
+        df.append(["Artwork", "Compared with", "Difference", "Location", "Detail"])
+        for row in differences:
+            df.append(list(row))
+        for col, width in zip("ABCDE", (34, 34, 34, 34, 120)):
+            df.column_dimensions[col].width = width
+        for cell in df[1]:
+            cell.font = openpyxl.styles.Font(bold=True)
+        for r in range(2, df.max_row + 1):
+            df.cell(row=r, column=5).alignment = openpyxl.styles.Alignment(wrap_text=True, vertical="top")
+        df.freeze_panes = "A2"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    return path
 
 
 # ----------------------------------------------------------------------- cli
@@ -832,22 +1108,52 @@ def draft_config(doc: Doc) -> dict:
     return cfg
 
 
+@dataclass
+class Result:
+    name: str
+    findings: list
+    xlsx: Path
+    annotated: Path
+    doc: Doc
+    graphics: list
+    barcodes: list | None
+    meta: dict
+    cfg: dict
+
+
 def run_check(pdf: Path, cfg: dict, out_dir: Path, reference: Path | None = None, masters=(),
-              min_master_chars: int = 12, config_label: str = "") -> tuple[list[Finding], Path, Path, Doc]:
-    """Run every check and write both reports. Findings come back in report order,
-    so finding number N is findings[N - 1]."""
+              min_master_chars: int = 12, config_label: str = "", code_master: Path | None = None,
+              logo_dir: Path | None = None) -> Result:
+    """Run every check on one artwork and write both reports. Findings come back in
+    report order, so finding number N is findings[N - 1]."""
     doc = load(pdf)
-    if not doc.lines:
-        raise ValueError("No live text in this PDF (outlined or rasterised). This checker cannot read it.")
+    found = graphics.find_graphics(doc.pdf)
+    barcodes = graphics.read_barcodes(doc.pdf)
+    if not doc.lines and not found and not barcodes:
+        raise ValueError(f"{pdf.name}: nothing readable in this PDF (a flat image with no text, vector art or barcodes).")
     loc = Locator(doc, cfg["panels_per_page"])
-    findings = check_preflight(doc, cfg, loc) + check_languages(doc, cfg) + check_copy(doc, cfg)
-    meta = {"Config": config_label or "none (defaults)"}
+    findings = check_preflight(doc, cfg, loc)
+    if doc.lines:
+        findings += check_languages(doc, cfg) + check_copy(doc, cfg)
+    else:
+        findings.append(Finding("Live text", MANUAL, "No live text in this PDF (outlined or rasterised), so the text, "
+                                "language and copy checks could not run.", 50))
+    library = graphics.LogoLibrary(logo_dir) if logo_dir else None
+    findings += check_logos(doc, cfg, library, found)
+    meta = {"Product details": config_label or "none (defaults)"}
+    master = None
+    if code_master:
+        master = codes.read_master(code_master)
+        meta["Product-code master"] = code_master.name
+    findings += check_barcodes(doc, cfg, barcodes, master, code_master.name if code_master else "")
     if reference:
         findings += check_reference(doc, load(reference), cfg)
         meta["Approved reference"] = reference.name
     if masters:
         findings += check_master(doc, list(masters), min_master_chars)
-        meta["Master copy"] = ", ".join(p.name for p in masters)
+        meta["Approved copy"] = ", ".join(p.name for p in masters)
+    if library:
+        meta["Logo library"] = f"{len(library.names)} logo(s)"
     seen, unique = set(), []
     for f in findings:
         key = (f.check, f.result, f.page, tuple(round(v) for v in f.bbox) if f.bbox else None, f.evidence)
@@ -858,9 +1164,40 @@ def run_check(pdf: Path, cfg: dict, out_dir: Path, reference: Path | None = None
         f.location = loc.describe(f.page, f.bbox)
         if f.confidence < 90 and f.result == FAIL:
             f.result = MANUAL
-    findings = sorted(unique, key=lambda f: (ORDER[f.result], f.page if f.page is not None else -1, f.check))
-    xlsx, annotated = write_report(findings, doc, out_dir, meta)
-    return findings, xlsx, annotated, doc
+    findings = sort_findings(unique)
+    xlsx = write_xlsx(findings, pdf.name, len(doc.pdf), meta, out_dir / f"{pdf.stem}_report.xlsx")
+    annotated = write_annotated(doc, findings, out_dir / f"{pdf.stem}_annotated.pdf")
+    return Result(pdf.name, findings, xlsx, annotated, doc, found, barcodes, meta, cfg)
+
+
+def compare_variants(results: list[Result]) -> list[tuple]:
+    """What each artwork's text has that the first one does not, and the reverse."""
+    rows = []
+    if len(results) < 2:
+        return rows
+    base = results[0]
+    blank = dict(base.cfg, reference_substitutions={})
+    for other in results[1:]:
+        loc = Locator(other.doc, other.cfg["panels_per_page"])
+        for f in check_reference(other.doc, base.doc, blank)[:-1]:
+            label = f.check.replace("approved reference", "the first artwork").replace("vs ", "from ")
+            rows.append((other.name, base.name, label, loc.describe(f.page, f.bbox) if f.page is not None else "", f.evidence))
+        if not any(r[0] == other.name for r in rows):
+            rows.append((other.name, base.name, "No text differences", "", ""))
+    return rows
+
+
+def run_batch(pdfs: list[Path], cfg: dict, out_dir: Path, **kwargs) -> tuple[list[Result], list[tuple], Path | None]:
+    """Check several artworks with the same product details. Returns the results,
+    the differences between the files, and the combined workbook (None for one file)."""
+    stems = Counter(p.stem for p in pdfs)
+    clash = [s for s, n in stems.items() if n > 1]
+    if clash:
+        raise ValueError(f"Two artworks are both named {clash[0]}.pdf. Rename one so the reports do not overwrite each other.")
+    results = [run_check(p, cfg, out_dir, **kwargs) for p in pdfs]
+    differences = compare_variants(results)
+    combined = write_batch_xlsx(results, differences, out_dir / "batch_report.xlsx") if len(results) > 1 else None
+    return results, differences, combined
 
 
 def cmd_init(args) -> int:
@@ -880,19 +1217,27 @@ def cmd_check(args) -> int:
     cfg = load_config(args.config)
     if args.panels:
         cfg["panels_per_page"] = args.panels
+    logo_dir = args.logos or (Path(__file__).resolve().parent / "logos")
     try:
-        findings, xlsx, pdf, doc = run_check(args.pdf, cfg, args.output or args.pdf.parent, args.reference,
-                                             args.master or (), args.min_master_chars,
-                                             str(args.config) if args.config else "")
+        results, differences, combined = run_batch(
+            args.pdf, cfg, args.output or args.pdf[0].parent, reference=args.reference, masters=args.master or (),
+            min_master_chars=args.min_master_chars, config_label=str(args.config) if args.config else "",
+            code_master=args.codes, logo_dir=logo_dir if logo_dir.is_dir() else None)
     except ValueError as err:
         raise SystemExit(str(err))
-    counts = Counter(f.result for f in findings)
-    print(f"{doc.path.name}: {counts[FAIL]} fail, {counts[MANUAL]} check manually, {counts[PASS]} pass")
-    for f in findings:
-        if f.result != PASS:
-            print(f"  [{f.result:<14}] {f.check} | {f.location} | {f.evidence[:150]}")
-    print(f"Report:    {xlsx}\nAnnotated: {pdf}")
-    return 1 if counts[FAIL] else 0
+    failed = 0
+    for r in results:
+        counts = Counter(f.result for f in r.findings)
+        failed += counts[FAIL]
+        print(f"{r.name}: {counts[FAIL]} fail, {counts[MANUAL]} check manually, {counts[PASS]} pass")
+        for f in r.findings:
+            if f.result != PASS:
+                print(f"  [{f.result:<14}] {f.check} | {f.location} | {f.evidence[:150]}")
+        print(f"  Report:    {r.xlsx}\n  Annotated: {r.annotated}")
+    if combined:
+        changed = [d for d in differences if d[2] != "No text differences"]
+        print(f"Combined report: {combined} ({len(changed)} text difference(s) between the files)")
+    return 1 if failed else 0
 
 
 def main(argv=None) -> int:
@@ -903,8 +1248,10 @@ def main(argv=None) -> int:
     p.add_argument("-o", "--output", type=Path)
     p.set_defaults(fn=cmd_init)
     p = sub.add_parser("check", help="run all checks on an artwork PDF")
-    p.add_argument("pdf", type=Path)
+    p.add_argument("pdf", type=Path, nargs="+", help="one or more artwork PDFs sharing the same product details")
     p.add_argument("--config", type=Path, help="product config JSON (see init)")
+    p.add_argument("--codes", type=Path, help="product-code master (.csv / .xlsx) with Product Code, EAN, UPC")
+    p.add_argument("--logos", type=Path, help="logo library folder (default: the logos folder beside this script)")
     p.add_argument("--reference", type=Path, help="previously approved PDF to diff against")
     p.add_argument("--master", type=Path, nargs="+", help="approved copy in .xlsx / .docx")
     p.add_argument("--min-master-chars", type=int, default=12, help="ignore master strings shorter than this")

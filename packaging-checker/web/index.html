@@ -9,7 +9,7 @@
     --bg: #f4f5f3; --panel: #ffffff; --ink: #1b1f1d; --muted: #5f6964; --line: #dcdfdb;
     --accent: #14633f; --accent-ink: #ffffff; --accent-soft: #e4f0ea;
     --fail: #b3261e; --fail-bg: #fbe5e2; --manual: #8a5a00; --manual-bg: #fdf0cf; --pass: #1f6b3a; --pass-bg: #e0f1e5;
-    --radius: 8px;
+    --ai: #3b4a9c; --ai-bg: #e6e9f8; --radius: 8px;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ink); background: var(--bg); }
@@ -29,7 +29,7 @@
     width: 100%; font: inherit; padding: 7px 9px; border: 1px solid #b9c0bb; border-radius: 6px; background: #fff; color: var(--ink);
   }
   textarea { resize: vertical; min-height: 58px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
-  input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
   .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .row2 { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
   button { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: 1px solid #b9c0bb; background: #fff; color: var(--ink); cursor: pointer; }
@@ -37,26 +37,33 @@
   button:disabled { opacity: .5; cursor: default; }
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); width: 100%; padding: 11px; font-size: 15.5px; margin-top: 16px; }
   button.primary:hover:not(:disabled) { background: #0f4e31; }
-  .drop { border: 1.5px dashed #a9b2ac; border-radius: var(--radius); padding: 12px; text-align: center; color: var(--muted); font-size: 13.5px; cursor: pointer; position: relative; background: #fafbfa; }
+  button.small { padding: 4px 9px; font-size: 12.5px; }
+  .drop { border: 1.5px dashed #a9b2ac; border-radius: var(--radius); padding: 12px; text-align: center; color: var(--muted); font-size: 13.5px; cursor: pointer; position: relative; background: #fafbfa; overflow-wrap: anywhere; }
   .drop.over { border-color: var(--accent); background: var(--accent-soft); }
   .drop.has { border-style: solid; border-color: var(--accent); color: var(--ink); background: var(--accent-soft); text-align: left; }
   .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
   .drop .clear { position: relative; z-index: 2; float: right; border: 0; background: none; padding: 0 4px; color: var(--muted); font-weight: 400; }
-  .langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 2px 8px; max-height: 190px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
-  .langs label { font-weight: 400; margin: 0; display: flex; gap: 6px; align-items: center; font-size: 13px; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 2px 8px; max-height: 190px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  .checks label { font-weight: 400; margin: 0; display: flex; gap: 6px; align-items: center; font-size: 13px; }
+  .checks .none { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
   details { margin-top: 12px; } summary { cursor: pointer; font-size: 13px; color: var(--muted); }
   .msg { margin-top: 12px; padding: 9px 12px; border-radius: 6px; font-size: 13.5px; }
   .msg.err { background: var(--fail-bg); color: var(--fail); }
   .msg.note { background: var(--manual-bg); color: #5c3c00; }
   .msg.ok { background: var(--accent-soft); color: var(--accent); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .tabs button { font-weight: 500; font-size: 13.5px; padding: 6px 12px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs button[aria-selected=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .tabs .count { font-size: 12px; margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--fail-bg); color: var(--fail); }
+  .tabs button[aria-selected=true] .count { background: #fff; }
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
   .tile { border-radius: var(--radius); padding: 10px 14px; border: 2px solid transparent; text-align: left; font-weight: 400; }
   .tile b { display: block; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .tile.fail { background: var(--fail-bg); color: var(--fail); } .tile.manual { background: var(--manual-bg); color: var(--manual); } .tile.pass { background: var(--pass-bg); color: var(--pass); }
   .tile[aria-pressed=true] { border-color: currentColor; }
   .tile:hover:not(:disabled) { filter: brightness(.97); background: inherit; }
-  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
-  .bar a { text-decoration: none; font-weight: 600; font-size: 14px; color: var(--accent); border: 1px solid var(--accent); padding: 7px 12px; border-radius: 6px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .bar a { text-decoration: none; font-weight: 600; font-size: 13.5px; color: var(--accent); border: 1px solid var(--accent); padding: 6px 11px; border-radius: 6px; }
   .bar a:hover { background: var(--accent-soft); }
   .bar .name { font-weight: 600; margin-right: auto; overflow-wrap: anywhere; }
   table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -66,10 +73,20 @@
   tr.f { cursor: pointer; } tr.f:hover td { background: #f6f7f5; } tr.f.nopreview { cursor: default; }
   .pill { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .pill.Fail { background: var(--fail-bg); color: var(--fail); } .pill.Pass { background: var(--pass-bg); color: var(--pass); }
-  .pill.Check { background: var(--manual-bg); color: var(--manual); }
+  .pill.Check { background: var(--manual-bg); color: var(--manual); } .pill.AI { background: var(--ai-bg); color: var(--ai); margin-left: 4px; }
   tr.preview td { background: #1c1f1d; padding: 10px; } tr.preview img { max-width: 100%; display: block; margin: 0 auto; border-radius: 4px; }
   .empty { color: var(--muted); text-align: center; padding: 60px 20px; }
   .foot { color: var(--muted); font-size: 12.5px; margin-top: 14px; }
+  .more { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 4px; }
+  .more > summary { font-size: 14.5px; font-weight: 650; color: var(--ink); padding: 8px 0; }
+  .more p { font-size: 13.5px; color: var(--muted); margin: 4px 0 10px; }
+  .more ol { font-size: 13.5px; margin: 4px 0 10px; padding-left: 20px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .g { border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12.5px; }
+  .g .img { height: 92px; display: flex; align-items: center; justify-content: center; background: #1c1f1d; border-radius: 4px; margin-bottom: 6px; overflow: hidden; }
+  .g img { max-width: 100%; max-height: 92px; }
+  .g .meta { color: var(--muted); } .g .is { font-weight: 600; color: var(--pass); }
+  .g .save { display: flex; gap: 4px; margin-top: 6px; } .g .save input { padding: 4px 6px; font-size: 12.5px; min-width: 0; }
   .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
   @keyframes s { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
@@ -78,7 +95,7 @@
 <body>
 <header>
   <h1>Artwork checker</h1>
-  <p>Checks the text, languages, codes and print setup of an exported artwork PDF.</p>
+  <p>Checks the text, languages, codes, logos and print setup of exported artwork PDFs.</p>
   <span class="local" title="This page is served by your own computer. Files are not uploaded anywhere.">Runs on this computer only</span>
 </header>
 
@@ -86,12 +103,14 @@
   <div>
     <section>
       <h2>1. Files</h2>
-      <label>Artwork PDF</label>
-      <div class="drop" data-slot="pdf" data-accept=".pdf" data-empty="Drop the exported PDF here, or click to choose"></div>
+      <label>Artwork PDFs <small>one, or several versions of the same product</small></label>
+      <div class="drop" data-slot="pdfs" data-accept=".pdf" data-multiple data-empty="Drop the exported PDFs here, or click to choose"></div>
       <label>Approved reference PDF <small>optional: the last approved version, to list what changed</small></label>
       <div class="drop" data-slot="reference" data-accept=".pdf" data-empty="Drop an approved PDF"></div>
       <label>Approved copy <small>optional: Word or Excel, several allowed</small></label>
       <div class="drop" data-slot="masters" data-accept=".xlsx,.xlsm,.docx" data-multiple data-empty="Drop .docx or .xlsx files"></div>
+      <label>Product-code list <small>optional, for boxes and labels: CSV or Excel with Product Code, EAN, UPC</small></label>
+      <div class="drop" data-slot="codes" data-accept=".csv,.txt,.xlsx,.xlsm" data-empty="Drop the product-code CSV"></div>
     </section>
 
     <section>
@@ -110,7 +129,10 @@
       <textarea id="expected_identifiers" spellcheck="false" placeholder="RZ04-0000"></textarea>
 
       <label>Languages that must be present <small id="langcount"></small></label>
-      <div class="langs" id="langs"></div>
+      <div class="checks" id="langs"></div>
+
+      <label>Logos that must be present <small id="logocount"></small></label>
+      <div class="checks" id="logos"></div>
 
       <div class="row">
         <div><label for="panels_per_page">Panels per page</label><input type="number" id="panels_per_page" min="0" max="20"></div>
@@ -118,7 +140,7 @@
         <div><label for="bleed_mm">Bleed (mm)</label><input type="number" id="bleed_mm" min="0" step="0.5"></div>
       </div>
 
-      <label for="allowed_domains">Allowed web domains <small>one per line</small></label>
+      <label for="allowed_domains">Allowed web domains <small>one per line, also checked against QR codes</small></label>
       <textarea id="allowed_domains" spellcheck="false" placeholder="razer.com"></textarea>
 
       <label for="reference_substitutions">Expected changes from the reference <small>one per line: old =&gt; new</small></label>
@@ -154,10 +176,10 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const files = { pdf: null, reference: null, masters: [] };
+const files = { pdfs: [], reference: null, masters: [], codes: null };
 const LISTS = ["expected_identifiers", "allowed_domains", "identifier_patterns"];
 const NUMS = ["panels_per_page", "copyright_year", "bleed_mm", "safe_zone_mm", "min_font_pt"];
-let meta, last, filter = null;
+let meta, last, tab = 0, filter = null, wantLogos = [];
 
 async function api(path, body) {
   let res;
@@ -174,29 +196,35 @@ const encode = file => new Promise((ok, bad) => {
   r.onerror = () => bad(new Error(`Could not read ${file.name}.`));
   r.readAsDataURL(file);
 });
-const note = (el, kind, text) => { $(el).innerHTML = ""; if (text) { const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text; $(el).append(d); } };
+function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids.filter(k => k != null)); return e; }
+const note = (target, kind, text) => { const box = typeof target === "string" ? $(target) : target; box.replaceChildren(); if (text) box.append(el("div", { className: "msg " + kind }, text)); };
 const lines = id => $(id).value.split("\n").map(s => s.trim()).filter(Boolean);
 
 /* ---------- file slots ---------- */
 document.querySelectorAll(".drop").forEach(drop => {
   const slot = drop.dataset.slot, multi = "multiple" in drop.dataset, accept = drop.dataset.accept.split(",");
-  const input = Object.assign(document.createElement("input"), { type: "file", accept: drop.dataset.accept, multiple: multi });
+  const input = el("input", { type: "file", accept: drop.dataset.accept, multiple: multi });
   input.setAttribute("aria-label", drop.previousElementSibling.textContent.trim());
-  const text = document.createElement("span");
-  const clear = Object.assign(document.createElement("button"), { className: "clear", textContent: "Remove", type: "button" });
+  const text = el("span"), clear = el("button", { className: "clear", textContent: "Remove", type: "button" });
   drop.append(clear, text, input);
   const render = () => {
     const cur = multi ? files[slot] : (files[slot] ? [files[slot]] : []);
     drop.classList.toggle("has", cur.length > 0);
     clear.hidden = cur.length === 0;
     text.textContent = cur.length ? cur.map(f => f.name).join(", ") : drop.dataset.empty;
-    if (slot === "pdf") { $("run").disabled = $("fill").disabled = !files.pdf; $("fill").title = files.pdf ? "Read the languages, codes and domains off this artwork as a starting point" : "Choose an artwork PDF first"; }
+    if (slot === "pdfs") {
+      const any = files.pdfs.length > 0;
+      $("run").disabled = $("fill").disabled = !any;
+      $("run").textContent = files.pdfs.length > 1 ? `Run check on ${files.pdfs.length} files` : "Run check";
+      $("fill").title = any ? "Read the languages, codes and domains off the first artwork as a starting point" : "Choose an artwork PDF first";
+    }
   };
   const take = list => {
     const good = [...list].filter(f => accept.some(a => f.name.toLowerCase().endsWith(a)));
     if (!good.length) { if (list.length) note("runnote", "err", `That slot takes ${accept.join(" or ")} files.`); return; }
     note("runnote");
-    files[slot] = multi ? [...files[slot], ...good] : good[0];
+    if (multi) { const have = new Set(files[slot].map(f => f.name)); files[slot] = [...files[slot], ...good.filter(f => !have.has(f.name))]; }
+    else files[slot] = good[0];
     render();
   };
   input.addEventListener("change", () => { take(input.files); input.value = ""; });
@@ -209,19 +237,34 @@ document.querySelectorAll(".drop").forEach(drop => {
 ["dragover", "drop"].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
 
 /* ---------- product details ---------- */
+const checked = id => [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
+function countChecks() {
+  $("langcount").textContent = `${checked("langs").length} selected`;
+  wantLogos = checked("logos");
+  $("logocount").textContent = document.querySelector("#logos input") ? `${wantLogos.length} selected` : "";
+}
+function listLogos(names) {
+  const keep = new Set(wantLogos);
+  if (!names.length) return $("logos").replaceChildren(el("span", { className: "none" }, "The logo library is empty. Check an approved artwork, then name its logos under “Graphics found”."));
+  $("logos").replaceChildren(...names.map(n => { const i = el("input", { type: "checkbox", value: n, checked: keep.has(n) }); i.addEventListener("change", countChecks); return el("label", {}, i, n); }));
+  countChecks();
+}
 function setConfig(c) {
   $("product_name").value = c.product_name || "";
   LISTS.forEach(k => $(k).value = (c[k] || []).join("\n"));
   NUMS.forEach(k => $(k).value = c[k] ?? "");
   $("reference_substitutions").value = Object.entries(c.reference_substitutions || {}).map(([a, b]) => `${a} => ${b}`).join("\n");
   document.querySelectorAll("#langs input").forEach(i => i.checked = (c.expected_languages || []).includes(i.value));
-  countLangs();
+  wantLogos = c.required_logos || [];
+  document.querySelectorAll("#logos input").forEach(i => i.checked = wantLogos.includes(i.value));
+  countChecks();
 }
 function getConfig() {
   const c = { product_name: $("product_name").value.trim(), reference_substitutions: {} };
   LISTS.forEach(k => c[k] = lines(k));
   NUMS.forEach(k => c[k] = $(k).value === "" ? (k === "copyright_year" ? null : 0) : Number($(k).value));
-  c.expected_languages = [...document.querySelectorAll("#langs input:checked")].map(i => i.value);
+  c.expected_languages = checked("langs");
+  c.required_logos = checked("logos");
   for (const line of lines("reference_substitutions")) {
     const at = line.indexOf("=>");
     if (at < 1 || !line.slice(at + 2).trim()) throw new Error(`Expected change "${line}" must be written as: old => new`);
@@ -230,7 +273,6 @@ function getConfig() {
   if (!c.identifier_patterns.length) c.identifier_patterns = meta.defaults.identifier_patterns;
   return c;
 }
-const countLangs = () => $("langcount").textContent = `${document.querySelectorAll("#langs input:checked").length} selected`;
 function listProducts(names, selected) {
   $("saved").replaceChildren(new Option("New product", ""), ...names.map(n => new Option(n, n)));
   $("saved").value = selected || "";
@@ -253,59 +295,78 @@ $("save").addEventListener("click", async () => {
 $("fill").addEventListener("click", async () => {
   const btn = $("fill"); btn.disabled = true; note("fillnote");
   try {
-    const r = await api("/api/draft", { pdf: await encode(files.pdf) });
-    const keep = { product_name: $("product_name").value, panels_per_page: Number($("panels_per_page").value) || 0 };
+    const r = await api("/api/draft", { pdf: await encode(files.pdfs[0]) });
+    const keep = { product_name: $("product_name").value, panels_per_page: Number($("panels_per_page").value) || 0, required_logos: checked("logos") };
     setConfig({ ...r.config, ...keep, reference_substitutions: {} });
-    note("fillnote", "note", `Filled in from the artwork (${r.pages} page(s), ${r.trim_mm[0]} × ${r.trim_mm[1]} mm). This only records what the artwork says now. Correct it against the approved spec before trusting a Pass.`);
+    note("fillnote", "note", `Filled in from ${files.pdfs[0].name} (${r.pages} page(s), ${r.trim_mm[0]} × ${r.trim_mm[1]} mm). This only records what the artwork says now. Correct it against the approved spec before trusting a Pass.`);
   } catch (e) { note("fillnote", "err", e.message); }
-  btn.disabled = !files.pdf;
+  btn.disabled = !files.pdfs.length;
 });
 
-/* ---------- run and results ---------- */
+/* ---------- run ---------- */
 $("run").addEventListener("click", async () => {
-  const btn = $("run"); note("runnote");
+  const btn = $("run"), label = btn.textContent; note("runnote");
   let config;
   try { config = getConfig(); } catch (e) { return note("runnote", "err", e.message); }
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Checking…';
   try {
     last = await api("/api/check", {
-      pdf: await encode(files.pdf), config,
+      pdfs: await Promise.all(files.pdfs.map(encode)), config,
       reference: files.reference ? await encode(files.reference) : null,
       masters: await Promise.all(files.masters.map(encode)),
+      codes: files.codes ? await encode(files.codes) : null,
     });
-    filter = null; renderResults();
+    tab = 0; filter = null; listLogos(last.logos); renderResults();
   } catch (e) { note("runnote", "err", e.message); }
-  btn.textContent = "Run check"; btn.disabled = !files.pdf;
+  btn.textContent = label; btn.disabled = !files.pdfs.length;
 });
 
-function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids); return e; }
+/* ---------- results ---------- */
 function renderResults() {
   const box = $("results"); box.replaceChildren();
-  const base = `/job/${last.job}`;
+  const many = last.files.length > 1;
+  if (many) {
+    const tabs = el("div", { className: "tabs" });
+    tabs.setAttribute("role", "tablist");
+    last.files.forEach((f, i) => {
+      const b = el("button", { type: "button", title: f.name }, f.name, f.counts.fail ? el("span", { className: "count" }, String(f.counts.fail)) : null);
+      b.setAttribute("role", "tab"); b.setAttribute("aria-selected", tab === i);
+      b.addEventListener("click", () => { tab = i; filter = null; renderResults(); });
+      tabs.append(b);
+    });
+    const changed = last.differences.filter(d => d.kind !== "No text differences").length;
+    const b = el("button", { type: "button" }, `Differences between files (${changed})`);
+    b.setAttribute("role", "tab"); b.setAttribute("aria-selected", tab === -1);
+    b.addEventListener("click", () => { tab = -1; renderResults(); });
+    tabs.append(b);
+    box.append(tabs);
+  }
+  if (tab === -1) return renderDifferences(box);
+  const f = last.files[tab], base = `/job/${last.job}/${tab}`;
   box.append(el("div", { className: "bar" },
-    el("span", { className: "name" }, last.artwork),
-    el("a", { href: `${base}/report`, download: last.files.xlsx }, "Download Excel report"),
-    el("a", { href: `${base}/annotated`, download: last.files.annotated }, "Download annotated PDF")));
+    el("span", { className: "name" }, f.name),
+    el("a", { href: `${base}/report`, download: f.files.xlsx }, "Excel report"),
+    el("a", { href: `${base}/annotated`, download: f.files.annotated }, "Annotated PDF"),
+    many ? el("a", { href: `/job/${last.job}/all`, download: "artwork_check_reports.zip" }, "All reports (zip)") : null));
   const tiles = el("div", { className: "tiles" });
-  for (const [key, label, result] of [["fail", "Fail", "Fail"], ["manual", "Check manually", "Check manually"], ["pass", "Pass", "Pass"]]) {
-    const t = el("button", { className: `tile ${key}`, type: "button" }, el("b", {}, String(last.counts[key])), label);
-    t.setAttribute("aria-pressed", filter === result);
-    t.addEventListener("click", () => { filter = filter === result ? null : result; renderResults(); });
+  for (const [key, label] of [["fail", "Fail"], ["manual", "Check manually"], ["pass", "Pass"]]) {
+    const t = el("button", { className: `tile ${key}`, type: "button" }, el("b", {}, String(f.counts[key])), label);
+    t.setAttribute("aria-pressed", filter === label);
+    t.addEventListener("click", () => { filter = filter === label ? null : label; renderResults(); });
     tiles.append(t);
   }
   box.append(tiles);
   const body = el("tbody");
-  for (const f of last.findings.filter(f => !filter || f.result === filter)) {
-    const row = el("tr", { className: "f" + (f.preview ? "" : " nopreview") },
-      el("td", { className: "n" }, String(f.n)),
-      el("td", {}, el("span", { className: "pill " + f.result.split(" ")[0] }, f.result)),
-      el("td", {}, f.check), el("td", {}, f.location), el("td", { className: "ev" }, f.evidence));
-    if (f.preview) {
-      row.title = "Click to show this spot on the artwork";
-      row.tabIndex = 0;
+  for (const x of f.findings.filter(x => !filter || x.result === filter)) {
+    const row = el("tr", { className: "f" + (x.preview ? "" : " nopreview") },
+      el("td", { className: "n" }, String(x.n)),
+      el("td", {}, el("span", { className: "pill " + x.result.split(" ")[0] }, x.result), x.source === "AI" ? el("span", { className: "pill AI", title: "Reported by the AI tool, not by a rule" }, "AI") : null),
+      el("td", {}, x.check), el("td", {}, x.location), el("td", { className: "ev" }, x.evidence));
+    if (x.preview) {
+      row.title = "Click to show this spot on the artwork"; row.tabIndex = 0;
       const toggle = () => {
         if (row.nextSibling?.classList.contains("preview")) return row.nextSibling.remove();
-        const img = el("img", { src: `${base}/preview/${f.n}`, alt: `Artwork around finding ${f.n}` });
+        const img = el("img", { src: `${base}/preview/${x.n}`, alt: `Artwork around finding ${x.n}` });
         img.onerror = () => img.replaceWith("That result is no longer available. Run the check again.");
         row.after(el("tr", { className: "preview" }, el("td", { colSpan: 5 }, img)));
       };
@@ -315,16 +376,81 @@ function renderResults() {
     body.append(row);
   }
   box.append(el("table", {}, el("thead", {}, el("tr", {}, ...["#", "Result", "Check", "Location", "Evidence"].map(h => el("th", {}, h)))), body));
-  box.append(el("p", { className: "foot" }, "This is a rules check of the PDF's live text and structure. It does not check logos, colour, Pantone or dielines, and it does not approve a file. Sign-off stays with people."));
+  box.append(graphicsSection(f, base), aiSection(f, base));
+  box.append(el("p", { className: "foot" }, "Rules check of the PDF's live text, vector graphics and barcodes. A logo match is by shape only. It does not judge colour, Pantone or dielines, and it does not approve a file. Sign-off stays with people."));
+}
+
+function renderDifferences(box) {
+  box.append(el("div", { className: "bar" },
+    el("span", { className: "name" }, `Text differences from ${last.files[0].name}`),
+    el("a", { href: `/job/${last.job}/batch`, download: last.combined }, "Combined Excel report"),
+    el("a", { href: `/job/${last.job}/all`, download: "artwork_check_reports.zip" }, "All reports (zip)")));
+  const body = el("tbody");
+  for (const d of last.differences) body.append(el("tr", {}, el("td", {}, d.artwork), el("td", {}, d.kind), el("td", {}, d.location), el("td", { className: "ev" }, d.detail)));
+  box.append(el("table", {}, el("thead", {}, el("tr", {}, ...["Artwork", "Difference", "Location", "Detail"].map(h => el("th", {}, h)))), body));
+  box.append(el("p", { className: "foot" }, "In the detail, [-text-] is only in the first file and {+text+} is only in the other. Each file is compared with the first one in the list."));
+}
+
+function graphicsSection(f, base) {
+  const wrap = el("details", { className: "more" }, el("summary", {}, `Graphics found (${f.graphics.length})`));
+  wrap.append(el("p", {}, "Every separate logo, mark and code on the artwork. Matched ones show the library logo they match. To add one to the logo library, type its name and save. Only do this from artwork that is already approved."));
+  const status = el("div"), grid = el("div", { className: "gallery" });
+  wrap.addEventListener("toggle", () => {
+    if (!wrap.open || grid.childElementCount) return;
+    for (const g of f.graphics) {
+      const name = el("input", { type: "text", placeholder: "Name, e.g. CE", value: g.name });
+      name.setAttribute("aria-label", `Name for graphic ${g.n}`);
+      const save = el("button", { className: "small", type: "button" }, "Save");
+      const is = el("div", { className: "is" }, g.name ? `${g.name} (${Math.round(g.score * 100)}%)` : "");
+      save.addEventListener("click", async () => {
+        try {
+          const r = await api("/api/logo/save", { job: last.job, file: tab, graphic: g.n, name: name.value });
+          is.textContent = `${r.saved} (saved)`; listLogos(r.logos);
+          note(status, "ok", `"${r.saved}" added to the logo library. Tick it under “Logos that must be present”, then run the check again.`);
+        } catch (e) { note(status, "err", e.message); }
+      });
+      grid.append(el("div", { className: "g" },
+        el("div", { className: "img" }, el("img", { src: `${base}/graphic/${g.n}`, alt: `Graphic ${g.n}`, loading: "lazy" })),
+        el("div", { className: "meta" }, `#${g.n} · page ${g.page} · ${g.w} × ${g.h} mm`), is,
+        el("div", { className: "save" }, name, save)));
+    }
+  });
+  wrap.append(status, grid);
+  return wrap;
+}
+
+function aiSection(f, base) {
+  const wrap = el("details", { className: "more" }, el("summary", {}, "AI checks (optional)"));
+  const text = el("textarea", { rows: 6, placeholder: "| Check | Result | Location | Confidence | Evidence |" });
+  text.setAttribute("aria-label", "Table answered by the AI tool");
+  const status = el("div"), add = el("button", { type: "button" }, "Add to report");
+  add.addEventListener("click", async () => {
+    try {
+      const r = await api("/api/ai", { job: last.job, file: tab, text: text.value });
+      last.files[tab] = r.file; renderResults();
+      const again = $("results").querySelectorAll("details.more")[1]; again.open = true;
+      note(again.querySelector(".status"), "ok", `${r.added} AI finding(s) added to the report` + (r.skipped ? `; ${r.skipped} row(s) could not be read.` : "."));
+    } catch (e) { note(status, "err", e.message); }
+  });
+  status.className = "status";
+  wrap.append(
+    el("p", {}, "For what a rule cannot judge: logo versions, whether a translation says the same thing, risky claims. Use only the AI tool your company has approved for unreleased artwork."),
+    el("ol", {}, el("li", {}, "Download the AI pack. It holds five ready prompts, the artwork cut into readable panels, every logo, and all the text."),
+      el("li", {}, "In the approved AI tool, attach the files each prompt names, paste the prompt, and send."),
+      el("li", {}, "Paste the table it answers with below. AI findings are marked AI, and an AI “Fail” is recorded as “Check manually”.")),
+    el("div", { className: "bar" }, el("a", { href: `${base}/aipack`, download: f.files.aipack }, "Download AI pack")),
+    text, el("div", { style: "margin-top:8px" }, add), status);
+  return wrap;
 }
 
 /* ---------- start ---------- */
 (async () => {
   try {
     meta = await api("/api/meta");
-    $("langs").append(...meta.languages.map(l => { const i = el("input", { type: "checkbox", value: l.code }); i.addEventListener("change", countLangs); return el("label", { title: l.header }, i, l.name); }));
-    listProducts(meta.products); setConfig(meta.defaults);
-    if (!meta.langid) note("runnote", "note", "The language-detection package is not installed, so languages sharing an alphabet cannot be told apart. Run the installer again.");
+    $("langs").append(...meta.languages.map(l => { const i = el("input", { type: "checkbox", value: l.code }); i.addEventListener("change", countChecks); return el("label", { title: l.header }, i, l.name); }));
+    listLogos(meta.logos); listProducts(meta.products); setConfig(meta.defaults);
+    const missing = [!meta.langid && "language detection", !meta.barcodes && "the barcode reader"].filter(Boolean);
+    if (missing.length) note("runnote", "note", `Not installed: ${missing.join(" and ")}. Those checks will be skipped. Delete the .venv folder and run Start Checker again.`);
   } catch (e) { note("runnote", "err", e.message); }
 })();
 </script>

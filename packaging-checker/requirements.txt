@@ -3,3 +3,5 @@ openpyxl>=3.1
 python-docx>=1.1
 py3langid>=0.3
 hanzidentifier>=1.2
+zxing-cpp>=2.2
+numpy>=1.26

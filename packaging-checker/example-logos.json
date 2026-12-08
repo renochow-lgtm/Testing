@@ -1,0 +1,12 @@
+{
+  "CE": {
+    "min_height_mm": 5,
+    "clear_space_mm": 1
+  },
+  "UKCA": {
+    "min_height_mm": 5
+  },
+  "WEEE": {
+    "min_height_mm": 7
+  }
+}

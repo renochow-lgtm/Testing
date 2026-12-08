@@ -4,3 +4,4 @@ __pycache__/
 *.pdf
 .venv/
 products/
+logos/
