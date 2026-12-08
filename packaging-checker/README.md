@@ -21,6 +21,13 @@ The `indesign` folder holds three InDesign scripts for the production side
 
 Keep the black window open while you use the page. Close it to stop.
 
+To confirm everything works on this computer, double-click **Run Self Test.bat**.
+It checks a made-up artwork with known errors and says "Everything works." or
+lists what is wrong. It uses no real artwork.
+
+After copying in a newer version of the checker, just start it as usual: it
+installs anything new by itself.
+
 The page is served by your own computer and only answers on that computer.
 Files you drop on it stay on it.
 
@@ -159,13 +166,25 @@ See `example-product.json` for the config format.
 ## Tests
 
 ```bash
+python selftest.py
+```
+
+A quick check that the install works (the same thing the .bat file runs).
+
+```bash
+python -m pip install pytest
+```
+
+```bash
 python -m pytest test_ipig_check.py
 ```
 
-The tests build small artworks and labels with known errors and confirm each is
-caught, through both the command line and the web page. One test runs the
-InDesign barcode script against a stand-in for InDesign (needs Node.js) and
-scans the bars it draws.
+The full suite. It builds small artworks and labels with known errors and
+confirms each is caught, through both the command line and the web page. It
+also feeds the checker damaged, empty and password-protected files and bad
+product details, and confirms each gets a plain explanation, not a crash. One
+test runs the InDesign barcode script against a stand-in for InDesign (needs
+Node.js; skipped without it) and scans the bars it draws.
 
 ## Status
 

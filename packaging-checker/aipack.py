@@ -209,7 +209,7 @@ def parse_table(text: str) -> tuple[list["ic.Finding"], int]:
         if not line.startswith("|"):
             continue
         cells = [c.strip().strip("*`") for c in line.strip("|").split("|")]
-        if all(re.fullmatch(r":?-{2,}:?", c) for c in cells) or (cells and cells[0].lower() == "check"):
+        if all(re.fullmatch(r":?-+:?", c) for c in cells) or (cells and cells[0].lower() == "check"):
             continue
         if len(cells) > 5:  # a stray | inside the evidence
             cells = cells[:4] + [" | ".join(cells[4:])]
@@ -222,6 +222,7 @@ def parse_table(text: str) -> tuple[list["ic.Finding"], int]:
         said_pass = result.lower().startswith("pass")
         # an AI may confirm or point; only a person or a rule may fail a file
         final = ic.PASS if said_pass and confidence >= 90 else ic.MANUAL
-        note = "" if said_pass or result.lower().startswith("check") else "AI says Fail. "
+        said = result.lower()
+        note = "" if said_pass or said.startswith("check") else "AI says Fail. " if said.startswith("fail") else f'AI says "{result[:30]}". '
         found.append(ic.Finding(f"AI: {check}", final, note + evidence, confidence, location=location or "Not stated", source="AI"))
     return found, skipped

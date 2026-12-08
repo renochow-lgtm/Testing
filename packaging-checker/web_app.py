@@ -349,11 +349,18 @@ class Handler(BaseHTTPRequestHandler):
         # a custom header cannot be sent by another website's form, so only this page can post
         if self.headers.get("X-Artwork-Checker") != "1" or self.path not in ROUTES:
             return self.send_error(403)
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0:
+            return self.reply(400, {"error": "The request did not arrive intact. Try again."})
         if length > MAX_BODY:
             return self.reply(413, {"error": "Those files are too large for the checker (limit about 300 MB in total)."})
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise Problem("The request did not arrive intact. Try again.")
             self.reply(200, ROUTES[self.path](body))
         except Problem as err:
             self.reply(400, {"error": str(err)})
@@ -389,4 +396,5 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
 
 
 if __name__ == "__main__":
+    ic.safe_console()
     serve(open_browser="--no-browser" not in sys.argv)

@@ -80,9 +80,16 @@ def explain_bad(code: str, kind: str) -> str | None:
 def read_master(path: Path) -> tuple[list[dict], list[str]]:
     """Rows of the product-code master, plus anything wrong with the file itself."""
     problems, table = [], []
+    if path.suffix.lower() == ".xls":
+        raise ValueError(f"{path.name} is an old-format Excel file. Save it as .xlsx or .csv.")
     if path.suffix.lower() in (".xlsx", ".xlsm"):
         import openpyxl
-        ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
+        try:
+            ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
+        except PermissionError:
+            raise ValueError(f"{path.name} is locked by another program. Close it in Excel and try again.")
+        except Exception:
+            raise ValueError(f"{path.name} could not be read. Save it as .xlsx without a password, or as .csv.")
         for row in ws.iter_rows(values_only=True):
             table.append(["" if v is None else (str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))
                           for v in row])
@@ -114,6 +121,10 @@ def read_master(path: Path) -> tuple[list[dict], list[str]]:
         for key, val in zip(head, raw):
             if key:
                 row[key] = val.strip()
+        for kind in ("ean", "upc"):   # '4 000000 000013 and 4-000000-000013 are the same number typed for the eye
+            tidy = re.sub(r"[\s\u00a0-]", "", row[kind].lstrip("'\u2019"))
+            if tidy.isdigit():
+                row[kind] = tidy
         if not row["product_code"]:
             continue
         for kind in ("ean", "upc"):
@@ -156,6 +167,11 @@ def write_data_merge(rows: list[dict], path: Path, barcode_folder: str = "") -> 
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     args = sys.argv[1:] if argv is None else argv
     if len(args) < 2 or args[0] not in ("validate", "prepare"):
         print(__doc__)
@@ -163,7 +179,7 @@ def main(argv=None) -> int:
     path = Path(args[1])
     try:
         rows, problems = read_master(path)
-    except ValueError as err:
+    except (ValueError, OSError) as err:
         print(err)
         return 2
     print(f"{path.name}: {len(rows)} product(s), {len(problems)} problem(s)")

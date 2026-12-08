@@ -249,8 +249,21 @@ def closest(text: str, candidates: list[str]) -> tuple[int, float]:
 
 
 # ---------------------------------------------------------------- extraction
+def open_pdf(path: Path):
+    """Open a PDF, turning the library's errors into ones a designer can act on."""
+    try:
+        pdf = pymupdf.open(path)
+    except Exception:
+        raise ValueError(f"{Path(path).name} could not be opened. It is empty, damaged or not a PDF; export it again.")
+    if pdf.needs_pass:
+        raise ValueError(f"{Path(path).name} is password-protected. Export it without a password.")
+    if not pdf.is_pdf or len(pdf) == 0:
+        raise ValueError(f"{Path(path).name} is not a PDF with pages in it.")
+    return pdf
+
+
 def load(path: Path) -> Doc:
-    doc = Doc(path=path, pdf=pymupdf.open(path))
+    doc = Doc(path=path, pdf=open_pdf(path))
     for page in doc.pdf:
         data = page.get_text("dict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE)
         trim = page.trimbox
@@ -665,6 +678,18 @@ def check_reference(doc: Doc, ref: Doc, cfg: dict) -> list[Finding]:
 
 def read_master(path: Path) -> list[tuple[str, str]]:
     """(label, text) for every piece of approved copy in a Word or Excel file."""
+    try:
+        return _read_master(path)
+    except ValueError:
+        raise
+    except PermissionError:
+        raise ValueError(f"{path.name} is locked by another program. Close it in Word or Excel and try again.")
+    except Exception:
+        raise ValueError(f"{path.name} could not be read. Old .doc / .xls files and password-protected files are not "
+                         "supported: save it as .docx or .xlsx without a password.")
+
+
+def _read_master(path: Path) -> list[tuple[str, str]]:
     items = []
     if path.suffix.lower() in (".xlsx", ".xlsm"):
         import openpyxl
@@ -1069,10 +1094,37 @@ def write_batch_xlsx(results: list, differences: list[tuple], path: Path) -> Pat
 # ----------------------------------------------------------------------- cli
 def merge_config(user: dict) -> dict:
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
-    unknown = set(user) - set(cfg)
+    if not isinstance(user, dict):
+        raise ValueError("The product details must be a set of named values, as in example-product.json.")
+    unknown = set(map(str, user)) - set(cfg)
     if unknown:
         raise ValueError(f"Unknown config key(s): {', '.join(sorted(unknown))}")
     cfg.update(user)
+    # every value is checked here so a typo in a saved product cannot crash a check halfway
+    for key in ("expected_languages", "expected_identifiers", "identifier_patterns", "allowed_domains", "required_logos"):
+        val = [cfg[key]] if isinstance(cfg[key], str) else cfg[key]
+        if not isinstance(val, list) or not all(isinstance(v, str) for v in val):
+            raise ValueError(f"{key} must be a list of text values.")
+        cfg[key] = [v.strip() for v in val if v.strip()]
+    for key, low, high in (("panels_per_page", 0, 40), ("min_font_pt", 0, 72), ("bleed_mm", 0, 50), ("safe_zone_mm", 0, 50)):
+        try:
+            num = float(cfg[key])
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be a number, not {cfg[key]!r}.")
+        if not low <= num <= high:
+            raise ValueError(f"{key} must be between {low} and {high}, not {cfg[key]}.")
+        cfg[key] = int(num) if key == "panels_per_page" else num
+    if cfg["copyright_year"] not in (None, ""):
+        try:
+            cfg["copyright_year"] = int(cfg["copyright_year"])
+        except (TypeError, ValueError):
+            raise ValueError(f"copyright_year must be a year such as 2027, not {cfg['copyright_year']!r}.")
+    else:
+        cfg["copyright_year"] = None
+    cfg["product_name"] = str(cfg["product_name"] or "").strip()
+    subs = cfg["reference_substitutions"]
+    if not isinstance(subs, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in subs.items()):
+        raise ValueError("reference_substitutions must map old text to new text.")
     for pat in cfg["identifier_patterns"]:
         try:
             re.compile(pat)
@@ -1083,7 +1135,11 @@ def merge_config(user: dict) -> dict:
 
 def load_config(path: Path | None) -> dict:
     try:
-        return merge_config(json.loads(path.read_text(encoding="utf-8")) if path else {})
+        return merge_config(json.loads(path.read_text(encoding="utf-8-sig")) if path else {})
+    except json.JSONDecodeError as err:
+        raise SystemExit(f"{path.name} is not valid JSON (line {err.lineno}): {err.msg}")
+    except OSError as err:
+        raise SystemExit(f"Could not read {path}: {err.strerror}")
     except ValueError as err:
         raise SystemExit(str(err))
 
@@ -1201,7 +1257,10 @@ def run_batch(pdfs: list[Path], cfg: dict, out_dir: Path, **kwargs) -> tuple[lis
 
 
 def cmd_init(args) -> int:
-    doc = load(args.pdf)
+    try:
+        doc = load(args.pdf)
+    except ValueError as err:
+        raise SystemExit(str(err))
     cfg = draft_config(doc)
     t = doc.pdf[0].trimbox
     out = args.output or args.pdf.with_suffix(".json")
@@ -1225,6 +1284,9 @@ def cmd_check(args) -> int:
             code_master=args.codes, logo_dir=logo_dir if logo_dir.is_dir() else None)
     except ValueError as err:
         raise SystemExit(str(err))
+    except PermissionError as err:
+        raise SystemExit(f"Could not write {Path(err.filename or '').name or 'a report'}: it is open in another program. "
+                         "Close the earlier report in Excel or Acrobat and run again.")
     failed = 0
     for r in results:
         counts = Counter(f.result for f in r.findings)
@@ -1240,7 +1302,17 @@ def cmd_check(args) -> int:
     return 1 if failed else 0
 
 
+def safe_console() -> None:
+    """A Windows console often cannot print Greek, Cyrillic or Chinese. Show '?' instead of crashing."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None) -> int:
+    safe_console()
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("init", help="draft a product config from an artwork PDF")

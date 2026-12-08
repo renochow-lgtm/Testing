@@ -312,3 +312,81 @@ console.log(JSON.stringify({ rects: made.filter(m => m.fillColor).map(m => m.geo
         page.draw_rect(pymupdf.Rect(left * MM, top * MM, right * MM, bottom * MM), color=None, fill=(0, 0, 0))
     read = graphics.read_barcodes(doc)
     assert [b.text for b in read] == [EAN] and read[0].quiet_ok
+
+
+# ---------------------------------------------------------------- awkward inputs
+def test_unusable_files_are_explained_not_crashed_on(tmp_path):
+    build(tmp_path / "ok.pdf", [EN, FR, DE])
+    locked = pymupdf.open()
+    locked.new_page().insert_text((72, 72), "secret")
+    locked.save(tmp_path / "locked.pdf", encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="a", owner_pw="b")
+    (tmp_path / "empty.pdf").write_bytes(b"")
+    (tmp_path / "junk.pdf").write_bytes(b"%PDF-1.4 not really")
+    (tmp_path / "junk.xlsx").write_bytes(b"not a workbook")
+    (tmp_path / "junk.docx").write_bytes(b"not a document")
+    cfg = ic.merge_config(CFG)
+    for name, say in (("locked.pdf", "password-protected"), ("empty.pdf", "could not be opened"), ("junk.pdf", "could not be opened")):
+        with pytest.raises(ValueError, match=say):
+            ic.run_check(tmp_path / name, cfg, tmp_path / "out")
+    with pytest.raises(ValueError, match="password-protected"):
+        ic.run_check(tmp_path / "ok.pdf", cfg, tmp_path / "out", reference=tmp_path / "locked.pdf")
+    for name in ("junk.xlsx", "junk.docx"):
+        with pytest.raises(ValueError, match="could not be read"):
+            ic.run_check(tmp_path / "ok.pdf", cfg, tmp_path / "out", masters=[tmp_path / name])
+    with pytest.raises(ValueError, match="could not be read"):
+        codes.read_master(tmp_path / "junk.xlsx")
+
+
+@pytest.mark.parametrize("bad, say", [
+    ({"panels_per_page": "five"}, "panels_per_page must be a number"),
+    ({"bleed_mm": -1}, "bleed_mm must be between"),
+    ({"copyright_year": "soon"}, "copyright_year must be a year"),
+    ({"identifier_patterns": ["(["]}, "is not valid"),
+    ({"expected_languages": [1, 2]}, "must be a list of text"),
+    ({"reference_substitutions": ["a"]}, "must map old text"),
+    ({"no_such_setting": 1}, "Unknown config key"),
+    ([1], "named values"),
+])
+def test_bad_product_details_are_rejected_up_front(bad, say):
+    with pytest.raises(ValueError, match=say):
+        ic.merge_config(bad)
+
+
+def test_product_details_are_tidied():
+    cfg = ic.merge_config({"expected_languages": "en", "panels_per_page": "5", "copyright_year": "2027", "product_name": None})
+    assert cfg["expected_languages"] == ["en"] and cfg["panels_per_page"] == 5
+    assert cfg["copyright_year"] == 2027 and cfg["product_name"] == ""
+
+
+def test_code_list_accepts_numbers_typed_for_the_eye(tmp_path):
+    path = tmp_path / "m.csv"
+    path.write_bytes(f"﻿Product Code;EAN;UPC\r\nA;{EAN[0]} {EAN[1:7]} {EAN[7:]};'{UPC}\r\n".encode("utf-8"))
+    rows, problems = codes.read_master(path)
+    assert not problems and rows[0]["ean"] == EAN and rows[0]["upc"] == UPC
+
+
+def test_cli_survives_a_console_that_cannot_print_every_language(tmp_path):
+    import os
+    import subprocess
+    import sys
+    pdf = tmp_path / "Ελληνικά 中文.pdf"          # the file name is printed, and a Windows console cannot show it
+    build(pdf, [EN, FR, DE])
+    run = subprocess.run([sys.executable, ic.__file__, "check", str(pdf), "-o", str(tmp_path / "out")],
+                         capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+    assert b"????" in run.stdout and b"Traceback" not in run.stderr
+    assert (tmp_path / "out" / "Ελληνικά 中文_report.xlsx").exists()
+
+
+def test_self_test_passes():
+    import selftest
+    assert selftest.main() == 0
+
+
+def test_ai_text_cannot_become_a_formula_or_a_fail(tmp_path):
+    import aipack
+    found, skipped = aipack.parse_table("| Check | Result | Location | Confidence | Evidence |\n|-|-|-|-|-|\n"
+                                        "| =cmd | Maybe | x | n/a | =HYPERLINK(\"http://x\") |\n")
+    assert len(found) == 1 and skipped == 0 and found[0].result == ic.MANUAL and 'AI says "Maybe"' in found[0].evidence
+    path = ic.write_xlsx(found, "x.pdf", 1, {}, tmp_path / "r.xlsx")
+    cells = [c for ws in openpyxl.load_workbook(path) for row in ws.iter_rows() for c in row]
+    assert not [c for c in cells if c.data_type == "f"]
