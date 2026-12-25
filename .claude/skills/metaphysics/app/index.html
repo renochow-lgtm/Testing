@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bazi and Qi Men chart reader</title>
+<meta name="claude:search" content="A Chinese metaphysics calculator. Enter a birth date, time, city and gender to plot the Bazi four pillars with ten-year luck cycles and three Qi Men Dun Jia charts (hour, day and year) on a nine-palace grid, using true solar time. It then gives a rule-based reading for love, career, wealth, investing and the years ahead. Also known as a Four Pillars of Destiny and Qimen destiny chart tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Serif+SC:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <p class="eyebrow">八字 · 奇门遁甲</p>
+    <h1>Bazi and Qi Men chart reader</h1>
+    <p class="lede">Four Pillars with luck cycles, plus hour, day and year Qi Men charts (Zhuan Pan, Chai Bu), plotted on true solar time.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <form id="birth-form" class="card form" autocomplete="off">
+    <div class="field"><label for="f-name">Name (optional)</label><input id="f-name" type="text" value="Example chart"></div>
+    <div class="field"><label for="f-date">Birth date</label><input id="f-date" type="date" value="1992-04-26" min="1901-01-01" max="2099-12-31" required></div>
+    <div class="field"><label for="f-time">Birth time (clock)</label><input id="f-time" type="time" value="20:30" required></div>
+    <div class="field"><label for="f-gender">Gender</label><select id="f-gender"><option value="male">Male</option><option value="female">Female</option></select></div>
+    <div class="field"><label for="f-city">Birthplace</label><select id="f-city"></select></div>
+    <div class="field other" hidden><label for="f-lon">Longitude (east +)</label><input id="f-lon" type="number" step="0.01" min="-180" max="180" value="103.82"></div>
+    <div class="field other" hidden><label for="f-utc">UTC offset (hours)</label><input id="f-utc" type="number" step="0.25" min="-12" max="14" value="8"></div>
+    <div class="field check"><input id="f-solar" type="checkbox" checked><label for="f-solar">Use true solar time</label></div>
+    <div class="field"><button type="submit" class="primary">Plot charts</button></div>
+  </form>
+  <p id="error" class="error" role="alert" hidden></p>
+
+  <div id="out"></div>
+
+  <footer class="foot">
+    <p>Method: year and month pillars change at the exact solar term. The day changes at 23:00. Hour chart uses the Chai Bu method. Year and day Qi Men charts follow one common convention and differ between lineages. Readings describe tendencies for reflection and are not financial, medical or legal advice. Nothing you enter leaves this page.</p>
+  </footer>
+</main>
+
+<script src="lunar.js"></script>
+<script src="cities.js"></script>
+<script src="core.js"></script>
+<script src="render.js"></script>
+<script src="interpret.js"></script>
+<script src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
