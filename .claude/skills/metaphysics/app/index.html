@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bazi and Qi Men chart reader</title>
 <meta name="claude:search" content="A Chinese metaphysics calculator and reading. Enter a birth date, time, city and gender to plot the Bazi four pillars with ten-year luck cycles and Qi Men Dun Jia charts for the birth hour, day and year, plus the chart of any forecast year such as the Fire Goat year. Each chart has a reading across overall, love, career, wealth and investing, with an optional AI-written personal reading. Also known as a Four Pillars of Destiny and Qimen destiny chart tool.">
+<script>try{var t=localStorage.getItem("meta-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Serif+SC:wght@500;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -12,7 +13,7 @@
 <body>
 <header class="top">
   <div class="wrap">
-    <p class="eyebrow">八字 · 奇门遁甲</p>
+    <div class="top-row"><p class="eyebrow">八字 · 奇门遁甲</p><button type="button" id="theme-toggle" class="theme-btn" aria-pressed="false">Dark mode</button></div>
     <h1>Bazi and Qi Men chart reader</h1>
     <p class="lede">Four Pillars with luck cycles, and Qi Men charts for your birth hour, day and year and for any forecast year. Plotted on clock time, Zhuan Pan with Chai Bu, to match Joey Yap charts.</p>
   </div>
@@ -33,7 +34,7 @@
   </form>
   <p id="error" class="error" role="alert" hidden></p>
 
-  <nav class="jump" aria-label="Sections"><a href="#summary">Summary</a><a href="#bazi">Bazi</a><a href="#qimen">Qi Men chart</a><a href="#reading">Reading</a></nav>
+  <nav class="jump" aria-label="Sections"><a href="#summary">Summary</a><a href="#bazi">Bazi</a><a href="#qimen">Qi Men chart</a><a href="#reading">Ratings and reading</a></nav>
 
   <div id="out"></div>
 

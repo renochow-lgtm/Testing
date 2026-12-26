@@ -55,6 +55,22 @@
     return input;
   }
 
+  // Light and dark mode. Follows the system until the reader chooses.
+  var root = document.documentElement, themeBtn = $('theme-toggle');
+  function currentTheme() { return root.dataset.theme || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+  function showTheme() { var dark = currentTheme() === 'dark'; themeBtn.textContent = dark ? 'Light mode' : 'Dark mode'; themeBtn.setAttribute('aria-pressed', String(!dark)); }
+  themeBtn.addEventListener('click', function () {
+    var next = currentTheme() === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { localStorage.setItem('meta-theme', next); } catch (e) { /* storage unavailable */ }
+    showTheme();
+  });
+  showTheme();
+
+  function stars(rt, big) {
+    return '<span class="stars' + (big ? ' stars-big' : '') + '" role="img" aria-label="' + rt.stars + ' of 5 stars, ' + rt.word + '"><span class="on">' + '★★★★★'.slice(0, rt.stars) + '</span><span class="off">' + '★★★★★'.slice(rt.stars) + '</span></span>';
+  }
+
   function chartOf(r, scope) { return scope === 'forecast' ? r.forecast.qimen : r.qimen[scope]; }
   function scopeLabel(r, scope) { return scope === 'forecast' ? r.forecast.year + ' ' + r.forecast.name : I.SCOPES[scope].title; }
 
@@ -98,10 +114,10 @@
   }
 
   function scopeTabs(r) {
-    return '<div class="tabs" role="tablist" aria-label="Chart">' + ['hour', 'day', 'year', 'forecast'].map(function (k) {
+    return '<div class="scopebar"><div class="tabs" role="tablist" aria-label="Chart to read">' + ['hour', 'day', 'year', 'forecast'].map(function (k) {
       var q = chartOf(r, k);
       return '<button type="button" class="tab" role="tab" data-scope="' + k + '" aria-selected="' + (k === state.scope) + '"><span class="tab-name">' + esc(scopeLabel(r, k)) + '</span><span class="tab-sub han">' + (k === 'forecast' ? r.forecast.gz + ' · ' : '') + q.label + '</span></button>';
-    }).join('') + '</div>';
+    }).join('') + '</div></div>';
   }
 
   function qimenBlock(r) {
@@ -111,7 +127,7 @@
     var picked = state.picked || (self ? self.palace : 1);
     var basis = state.scope === 'hour' ? q.basis.term + ' ' + q.basis.termEn + ', ' + q.basis.yuan + ' yuan, Chai Bu' : state.scope === 'day' ? cap(q.basis.yuan) + ' yuan of the 60-day cycle' : cap(q.basis.yuan) + ' yuan of the 60-year cycle from ' + q.basis.cycleStart;
     var svg = R.qimenSvg(q, { highlight: hl }).replace(new RegExp('class="(qm-cell[^"]*)"( data-palace="' + picked + '")'), 'class="$1 qm-picked"$2');
-    return '<section class="section" id="qimen"><div class="section-head"><h2>Qi Men chart</h2><p>' + esc(I.SCOPES[state.scope].note) + '</p></div>' + scopeTabs(r) +
+    return '<section class="section" id="qimen"><div class="section-head"><h2>Qi Men chart</h2><p>' + esc(I.SCOPES[state.scope].note) + '</p></div>' +
       '<div class="qm-layout"><div class="card qm-wrap">' + svg + '<div class="legend"><span style="--sw:var(--tint-good)">Favourable</span><span style="--sw:var(--tint-bad)">Unfavourable</span><span>Mixed</span><span class="lg-self">Your palace</span><span class="muted">South at top · ' + esc(basis) + '</span></div></div>' +
       '<div class="qm-side">' + palaceDetail(q, picked) +
       (q.global.length ? '<div class="card detail"><h3>Whole-chart patterns</h3><ul>' + q.global.map(function (g) { return '<li><b class="han">' + g.cn + '</b> ' + esc(g.en) + '</li>'; }).join('') + '</ul></div>' : '') +
@@ -139,9 +155,12 @@
   }
 
   function readingBlock(r) {
-    var Mx = I.matrix(r, state.scope, nowYear);
+    var Mx = I.matrix(r, state.scope, nowYear), Rt = I.ratings(r, state.scope, nowYear);
     var a = state.ai[aiKey()];
-    var ai = a && a.status === 'done' ? a.data : null;
+    var ai = a && a.status === 'done' ? a.data : null, loading = a && a.status === 'loading';
+    var strip = '<div class="rate-strip">' + I.CATS.map(function (c) {
+      return '<a class="rate cat-' + c + '" href="#cat-' + c + '"><span class="rate-name">' + I.CAT_TITLE[c].split(' ')[0] + '</span>' + stars(Rt[c], true) + '<span class="rate-word">' + Rt[c].stars + '/5 · ' + Rt[c].word + '</span></a>';
+    }).join('') + '</div>';
     var cards = I.CATS.map(function (c) {
       var pts = Mx[c], x = ai && ai[c];
       var aiHtml = '';
@@ -149,13 +168,22 @@
         var acts = Array.isArray(x.actions) ? x.actions.slice(0, 5) : [];
         aiHtml = '<div class="ai-out"><p class="ai-head">' + esc(String(x.headline || '')) + '</p><p class="ai-text">' + esc(String(x.reading || '')) + '</p>' +
           (acts.length ? '<ul class="ai-acts">' + acts.map(function (t) { return '<li>' + esc(String(t)) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
-      }
+      } else if (loading) aiHtml = '<div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>';
       var ev = pts.map(function (p) { return '<div class="point"><p>' + esc(p.text) + '</p><p class="basis">From: ' + esc(p.basis) + '</p></div>'; }).join('');
-      return '<article class="card cat cat-' + c + '"><h3>' + I.CAT_TITLE[c] + '</h3>' + aiHtml +
-        (aiHtml ? '<details class="evidence"><summary>Chart evidence (' + pts.length + ' points)</summary>' + ev + '</details>' : '<div class="evidence-open">' + ev + '</div>') + '</article>';
+      return '<article class="card cat cat-' + c + '" id="cat-' + c + '"><header class="cat-head"><h3>' + I.CAT_TITLE[c] + '</h3>' + stars(Rt[c]) + '<span class="rate-word">' + Rt[c].stars + '/5 · ' + Rt[c].word + '</span></header><div class="cat-body">' + aiHtml +
+        (aiHtml && !loading ? '<details class="evidence"><summary>Chart evidence (' + pts.length + ' points)</summary>' + ev + '</details>' : '<div class="evidence-open">' + ev + '</div>') + '</div></article>';
     }).join('');
-    var timing = state.scope === 'hour' ? '<article class="card cat cat-timing"><h3>The years ahead</h3><div class="evidence-open">' + I.timing(r, nowYear).map(function (p) { return '<div class="point"><p>' + esc(p.text) + '</p></div>'; }).join('') + '</div></article>' : '';
-    return '<section class="section" id="reading"><div class="section-head"><h2>Reading: ' + esc(scopeLabel(r, state.scope)) + '</h2><p>Five areas, each traced to the chart.</p></div>' + scopeTabs(r) + aiBar(r) + '<div class="cats">' + cards + timing + '</div></section>';
+    var timing = state.scope === 'hour' ? '<article class="card cat cat-timing"><header class="cat-head"><h3>The years ahead</h3></header><div class="cat-body"><div class="evidence-open">' + I.timing(r, nowYear).map(function (p) { return '<div class="point"><p>' + esc(p.text) + '</p></div>'; }).join('') + '</div></div></article>' : '';
+    return '<section class="section" id="reading"><div class="section-head"><h2>Reading: ' + esc(scopeLabel(r, state.scope)) + '</h2><p>Star ratings and five areas, each traced to the chart.</p></div>' + strip +
+      '<p class="muted fine">Ratings are calculated from the chart: 5 excellent, 4 strong, 3 steady, 2 demanding, 1 difficult.</p>' + aiBar(r) + '<div class="cats">' + cards + timing + '</div></section>';
+  }
+
+  function drawZone(animate) {
+    var r = state.result, z = $('zone');
+    if (!z) return;
+    z.innerHTML = scopeTabs(r) + '<div class="zone-body' + (animate ? ' swap' : '') + '">' + qimenBlock(r) + readingBlock(r) + '</div>';
+    var on = z.querySelector('.tab[aria-selected="true"]');
+    if (on && on.scrollIntoView && z.querySelector('.tabs').scrollWidth > z.querySelector('.tabs').clientWidth) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   function draw() {
@@ -165,8 +193,11 @@
       '<section class="section" id="summary"><div class="section-head"><h2>' + who + '</h2><p>' + esc(r.time.place) + ' · ' + cap(r.input.gender) + ' · born ' + esc(r.time.clock) + '</p></div>' + summary(r) + '</section>' +
       '<section class="section" id="bazi"><div class="section-head"><h2>Bazi: the four pillars</h2><p>Hour, day, month and year, left to right. The day stem is the Day Master.</p></div>' + R.baziTable(b) +
       '<div class="two"><div class="card"><h3 class="card-h">Five-element weight</h3>' + R.elementBars(b) + '</div><div class="card"><h3 class="card-h">Structure notes</h3>' + relations(b) + '</div></div>' +
-      '<h3 class="sub">Ten-year luck cycles</h3>' + R.luckStrip(b, nowYear) + '<h3 class="sub">Annual pillars <span class="muted">· forecast year highlighted</span></h3>' + R.annualTable(b, r.forecast.year) + '</section>' +
-      qimenBlock(r) + readingBlock(r);
+      '<h3 class="sub">Ten-year luck cycles <span class="muted">· swipe to see all</span></h3>' + R.luckStrip(b, nowYear) + '<h3 class="sub">Annual pillars <span class="muted">· forecast year highlighted</span></h3>' + R.annualTable(b, r.forecast.year) + '</section>' +
+      '<div id="zone"></div>';
+    drawZone(false);
+    var curCell = $('out').querySelector('.luck-cell.current');
+    if (curCell) curCell.parentNode.parentNode.scrollLeft = Math.max(0, curCell.offsetLeft - 120);
   }
 
   function run() {
@@ -187,7 +218,7 @@
     if (!state.sample) return;
     ctl = new AbortController();
     state.ai[key] = { status: 'loading' };
-    draw();
+    drawZone(false);
     state.sample.json(I.aiPrompt(r, state.scope, nowYear), { signal: ctl.signal, cache: fresh ? false : { gcTime: 3600000 } }).then(function (data) {
       if (!data || typeof data !== 'object' || !data.overall) throw { code: 'invalid_json' };
       state.ai[key] = { status: 'done', data: data };
@@ -196,7 +227,7 @@
       if (GONE.indexOf(code) >= 0) { state.sample = null; delete state.ai[key]; }
       else if (code === 'cancelled') delete state.ai[key];
       else state.ai[key] = { status: 'error', msg: AI_ERR[code] || AI_ERR.upstream_error };
-    }).then(function () { if (state.result) draw(); });
+    }).then(function () { if (state.result) drawZone(false); });
   }
 
   $('birth-form').addEventListener('submit', function (e) { e.preventDefault(); run(); });
@@ -209,12 +240,20 @@
     var t = e.target.closest('[data-scope],[data-ai],[data-palace]');
     if (!t) return;
     if (t.dataset.ai) { if (t.dataset.ai === 'stop') { if (ctl) ctl.abort(); } else askAi(t.dataset.ai === 'again'); return; }
-    var keep = window.scrollY;
-    if (t.dataset.scope) { state.scope = t.dataset.scope; state.picked = null; }
-    else if (t.dataset.palace && t.dataset.palace !== '5') state.picked = +t.dataset.palace;
-    else return;
-    draw();
-    window.scrollTo(0, keep);
+    if (t.dataset.scope) {
+      if (t.dataset.scope === state.scope) return;
+      state.scope = t.dataset.scope; state.picked = null;
+      drawZone(true);
+      var z = $('zone');
+      if (z.getBoundingClientRect().top < 0) z.scrollIntoView({ block: 'start' });
+    } else if (t.dataset.palace && t.dataset.palace !== '5') {
+      state.picked = +t.dataset.palace;
+      var q = chartOf(state.result, state.scope), side = $('zone').querySelector('.qm-side .detail');
+      Array.prototype.forEach.call($('zone').querySelectorAll('.qm-cell'), function (c) { c.classList.toggle('qm-picked', c.dataset.palace === String(state.picked)); });
+      if (side) { var tmp = document.createElement('div'); tmp.innerHTML = palaceDetail(q, state.picked); tmp.firstChild.classList.add('swap'); side.replaceWith(tmp.firstChild); }
+      var d = $('zone').querySelector('.qm-side .detail');
+      if (d && d.getBoundingClientRect().top > window.innerHeight - 80) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
   });
   $('out').addEventListener('keydown', function (e) {
     var c = e.target.closest && e.target.closest('[data-palace]');
@@ -226,6 +265,6 @@
 
   // AI readings light up when the page runs inside Claude.
   if (window.claude && typeof window.claude.use === 'function') {
-    window.claude.use('sample').then(function (s) { state.sample = s || null; if (state.result) draw(); }, function () { state.sample = null; if (state.result) draw(); });
-  } else { state.sample = null; draw(); }
+    window.claude.use('sample').then(function (s) { state.sample = s || null; if (state.result) drawZone(false); }, function () { state.sample = null; if (state.result) drawZone(false); });
+  } else { state.sample = null; drawZone(false); }
 })();

@@ -249,6 +249,51 @@
     return M;
   }
 
+  // ---- Star ratings ----
+  var RATING_WORD = { 1: 'Difficult', 2: 'Demanding', 3: 'Steady', 4: 'Strong', 5: 'Excellent' };
+  function qmScore(q, roles) {
+    var ms = roles.map(function (r) { return role(q, r); }).filter(Boolean);
+    if (!ms.length) return 0;
+    return ms.reduce(function (t, m) { return t + (m.rating === 'favourable' ? 1 : m.rating === 'unfavourable' ? -1 : 0) - (m.void ? 0.5 : 0); }, 0) / ms.length;
+  }
+  /** 1 to 5 stars for each area of one scope, from the same chart features the reading uses. */
+  function ratings(result, scope, nowYear) {
+    var b = result.bazi, st = b.strength, male = result.input.gender === 'male', strong = st.supportScore >= 50;
+    var q = scope === 'forecast' ? result.forecast.qimen : result.qimen[scope];
+    var w = weights(b), gw = function (n) { return b.tenGodWeight[n] || 0; };
+    var Q = { overall: qmScore(q, ['self']), love: qmScore(q, ['relationships', male ? 'wife' : 'husband']), career: qmScore(q, ['career', 'backing']), wealth: qmScore(q, ['wealth', 'capital']), investing: qmScore(q, ['wealth']) };
+    var S = {}, spouseGods = male ? ['正财', '偏财'] : ['正官', '七杀'];
+    var stemGods = [0, 1, 3].map(function (i) { return b.pillars[i].tenGod.cn; });
+    var officerClash = function (g) { return g === '伤官' && stemGods.indexOf('正官') >= 0; };
+    if (scope === 'day' || scope === 'year') {
+      CATS.forEach(function (c) { S[c] = 3 + 1.5 * Q[c]; });
+    } else if (scope === 'forecast') {
+      var a = result.forecast.pillar, base = a.favourableCount - 1, rels = a.natalRelations;
+      var hit = function (types, pillar) { return rels.some(function (r) { return types.indexOf(r.type) >= 0 && r.pillar === pillar; }); };
+      var has = function (gods) { return gods.indexOf(a.stemTenGod.cn) >= 0 || gods.indexOf(a.branchTenGod.cn) >= 0; };
+      var isVoid = a.stars.indexOf('Void') >= 0, danger = a.stemTenGod.cn === '劫财' || hit(['clash'], 'day') || hit(['clash'], 'month');
+      S.overall = 3 + base - (hit(['clash'], 'day') ? 0.5 : 0) - (hit(['clash'], 'month') ? 0.5 : 0) + 0.5 * Q.overall;
+      S.career = 3 + base + (a.stars.indexOf('Nobleman') >= 0 ? 0.5 : 0) - (hit(['clash'], 'month') ? 0.5 : 0) - (officerClash(a.stemTenGod.cn) ? 0.5 : 0) + 0.5 * Q.career;
+      S.wealth = 3 + base + (has(['正财', '偏财']) ? (strong ? 0.5 : 0) : 0) - (a.stemTenGod.cn === '劫财' ? 1 : 0) - (isVoid ? 0.5 : 0) + 0.5 * Q.wealth;
+      S.love = 3 + (has(spouseGods) ? 0.5 : 0) + (a.stars.indexOf('Peach Blossom') >= 0 ? 0.5 : 0) + (hit(['combine', 'stem-combine'], 'day') ? 0.5 : 0) - (hit(['clash'], 'day') ? 1 : 0) - (hit(['same'], 'day') ? 0.5 : 0) - (isVoid ? 0.5 : 0) + 0.5 * Q.love;
+      S.investing = 3 + 0.5 * base - (danger ? 1 : 0) - (a.stemTenGod.cn === '伤官' ? 0.25 : 0) + 0.5 * Q.investing;
+    } else {
+      var cur = b.luck.cycles.filter(function (c) { return nowYear >= c.startYear && nowYear <= c.endYear; })[0];
+      var cyc = cur ? (st.favourable.indexOf(cur.stem.element) >= 0 ? 0.5 : -0.5) + (st.favourable.indexOf(cur.branch.element) >= 0 ? 0.5 : -0.5) : 0;
+      var dayRel = b.interactions.filter(function (x) { return x.between && x.between.indexOf('day') >= 0 && x.type.indexOf('branch') === 0; });
+      var spouseW = gw(spouseGods[0]) + gw(spouseGods[1]), wealthW = w.wealth;
+      var appetite = (gw('偏财') >= 12 ? 1 : 0) + (gw('七杀') >= 12 ? 1 : 0) + (gw('伤官') >= 12 ? 1 : 0) + (gw('劫财') >= 12 ? 1 : 0);
+      S.overall = 3 + (st.supportScore >= 40 && st.supportScore <= 60 ? 0.5 : st.supportScore < 25 || st.supportScore > 75 ? -0.5 : 0) + 0.5 * cyc + 0.5 * Q.overall;
+      S.love = 3 + (spouseW === 0 ? -0.5 : spouseW <= 30 ? 0.5 : 0) + (dayRel.some(function (x) { return x.type === 'branch-clash'; }) ? -0.5 : 0) + (dayRel.some(function (x) { return /combine|trine/.test(x.type); }) ? 0.5 : 0) + 0.5 * Q.love;
+      S.career = 3 + (w.power > 0 && (w.resource >= 15 || w.output >= 15) ? 0.5 : 0) + (gw('七杀') >= 8 && w.resource >= 25 ? 0.5 : 0) - (gw('伤官') >= 12 && gw('正官') >= 8 ? 0.5 : 0) + 0.5 * Q.career;
+      S.wealth = 3 + (wealthW === 0 ? -0.5 : strong ? (wealthW >= 10 ? 1 : 0.5) : wealthW >= 25 ? -0.5 : 0) + (w.output >= 15 && wealthW >= 10 ? 0.5 : 0) - (gw('劫财') >= 15 ? 0.5 : 0) + 0.5 * Q.wealth;
+      S.investing = 3 + (strong ? 0.5 : 0) + (w.resource >= 25 ? 0.5 : 0) - (appetite >= 2 ? 0.5 : 0) - (gw('劫财') >= 12 ? 0.5 : 0) + 0.5 * Q.investing;
+    }
+    var out = {};
+    CATS.forEach(function (c) { var n = Math.max(1, Math.min(5, Math.round(S[c] + 1e-9))); out[c] = { stars: n, word: RATING_WORD[n] }; });
+    return out;
+  }
+
   var SCOPES = {
     hour: { title: 'Hour chart', note: 'Your destiny chart. The lifelong pattern from Bazi, with the birth-hour Qi Men chart for direction and people.' },
     day: { title: 'Day chart', note: 'Your own conduct, marriage and close circle, from the Qi Men chart of your birth day.' },
@@ -286,10 +331,11 @@
       person: { gender: result.input.gender, pillars: b.pillars.map(function (p) { return p.pillar + ' ' + p.gz + ' (' + p.tenGod.cn + ')'; }), signals: signals(result, nowYear), relations: b.interactions.map(function (x) { return x.chars + ' ' + x.cn; }), stars: b.stars.map(function (s) { return s.cn + ' ' + s.pillar; }) },
       qimen: { label: q.label, lead: q.lead, zhiFu: q.zhiFu.star.cn, zhiShi: q.zhiShi.door.cn, patterns: q.global.map(function (g) { return g.cn; }), voidPalaces: q.void.palaces, referencePoints: q.destiny.map(function (m) { return { area: m.role, palace: m.palaceName, spirit: m.spirit, star: m.star, door: m.door, heaven: m.heaven, earth: m.earth, void: m.void, horse: m.horse, conditions: m.notes, tendency: m.rating }; }) },
       annualPillar: scope === 'forecast' ? { year: f.year, pillar: f.gz, stem: f.pillar.stemTenGod.cn, branch: f.pillar.branchTenGod.cn, meetsNatal: f.pillar.natalRelations.map(function (r) { return r.cn + ' ' + r.pillar; }), stars: f.pillar.stars, favourableElementsInYear: f.pillar.favourableCount, luckCycle: f.pillar.luckCycle } : undefined,
+      ratings: CATS.reduce(function (o, c) { o[c] = ratings(result, scope, nowYear)[c].stars + ' of 5'; return o; }, {}),
       baseline: CATS.reduce(function (o, c) { o[c] = M[c].map(function (p) { return p.text; }); return o; }, {})
     };
     return 'You are a Chinese metaphysics consultant writing a personal reading in the Joey Yap framework and vocabulary (Day Master, Ten Gods in English such as Direct Wealth and Seven Killings; Qi Men doors, stars and deities). ' +
-      'The chart below was computed by software and is correct: do not recalculate it. The "baseline" lists rule-based observations; weigh them against each other, resolve contradictions, say which factor dominates, and write something more insightful and personal than the baseline. ' +
+      'The chart below was computed by software and is correct: do not recalculate it. The "ratings" are star ratings already shown to the reader for each area: keep the tone of each area consistent with its rating. The "baseline" lists rule-based observations; weigh them against each other, resolve contradictions, say which factor dominates, and write something more insightful and personal than the baseline. ' +
       (scope === 'forecast' ? 'Focus on what this specific year brings for this person. ' : scope === 'hour' ? 'This is the lifelong destiny reading. ' : 'Keep to what this chart governs, and relate it back to the person\'s Bazi where it sharpens the point. ') +
       'Rules: tie every claim to a visible chart feature. Describe tendencies, never certainties. No predictions of death, illness or disaster. For investing, cover temperament, suitable styles, sectors by element and timing only; never name securities, give price targets or say buy or sell. Do not tell the person to leave or marry anyone. Plain, direct English for a senior business reader. No markdown.\n\n' +
       'Reply with only a JSON object with exactly these keys: overall, love, career, wealth, investing. Each value is an object {"headline": one sentence conclusion, "reading": 90 to 140 words, "actions": array of exactly 3 short practical actions}.\n\nCHART DATA:\n' + JSON.stringify(data);
@@ -301,7 +347,8 @@
     ['hour', 'day', 'year', 'forecast'].forEach(function (scope) {
       var M = matrix(result, scope, nowYear);
       var t = scope === 'forecast' ? result.forecast.year + ' ' + result.forecast.gz + ' ' + result.forecast.name : SCOPES[scope].title;
-      CATS.forEach(function (c) { out.push({ id: scope + '-' + c, scope: scope, title: t + ': ' + CAT_TITLE[c], points: M[c] }); });
+      var R = ratings(result, scope, nowYear);
+      CATS.forEach(function (c) { out.push({ id: scope + '-' + c, scope: scope, title: t + ': ' + CAT_TITLE[c] + ' (' + R[c].stars + '/5 ' + R[c].word + ')', points: M[c] }); });
     });
     out.push({ id: 'timing', scope: 'hour', title: 'Timing: the years ahead', points: timing(result, nowYear) });
     return out;
@@ -320,5 +367,5 @@
     };
   }
 
-  return { read: read, matrix: matrix, timing: timing, aiPrompt: aiPrompt, CATS: CATS, CAT_TITLE: CAT_TITLE, SCOPES: SCOPES, signals: signals, GOD_THEME: GOD_THEME, STAR_NOTE: STAR_NOTE, DOOR_NOTE: DOOR_NOTE, SPIRIT_NOTE: SPIRIT_NOTE, ELEMENT_USE: ELEMENT_USE };
+  return { read: read, matrix: matrix, ratings: ratings, timing: timing, aiPrompt: aiPrompt, CATS: CATS, CAT_TITLE: CAT_TITLE, SCOPES: SCOPES, signals: signals, GOD_THEME: GOD_THEME, STAR_NOTE: STAR_NOTE, DOOR_NOTE: DOOR_NOTE, SPIRIT_NOTE: SPIRIT_NOTE, ELEMENT_USE: ELEMENT_USE };
 });
