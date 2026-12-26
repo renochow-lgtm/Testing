@@ -219,6 +219,67 @@
     if (curCell) curCell.parentNode.parentNode.scrollLeft = Math.max(0, curCell.offsetLeft - 120);
   }
 
+  // ---------- Today mode ----------
+  var T = window.MetaToday, VERDICT = { go: 'Go', ok: 'Usable', avoid: 'Avoid' };
+  state.mode = 'chart'; state.today = { date: null, block: null, data: null, key: null };
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function localIso(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function chip(v, text) { return '<span class="v v-' + v + '">' + esc(text) + '</span>'; }
+  function taskList(view) {
+    return '<div class="tasks">' + view.tasks.map(function (t) {
+      return '<div class="task"><div class="task-v">' + chip(t.verdict, VERDICT[t.verdict]) + '</div><div class="task-main"><p><b>' + esc(t.cat) + '</b> · ' + esc(t.task) + '</p><p class="basis">' + (t.dir && t.verdict !== 'avoid' ? '<b>Use the ' + esc(t.dir) + '.</b> ' : '') + esc(t.why) + '</p></div></div>';
+    }).join('') + '</div>';
+  }
+  function momentBlock(title, sub, q, view) {
+    var hl = {}; hl[view.you.palace] = 'You';
+    return '<div class="section-head"><h2>' + title + '</h2><p>' + sub + '</p></div><div class="qm-layout"><div class="card qm-wrap">' + R.qimenSvg(q, { highlight: hl }) +
+      '<div class="legend"><span style="--sw:var(--tint-good)">Favourable</span><span style="--sw:var(--tint-bad)">Unfavourable</span><span class="lg-self">Where you stand</span></div></div>' +
+      '<div class="qm-side"><div class="card detail"><h3>You in this period <span class="pill ' + view.you.rating + '">' + view.you.rating + '</span></h3><ul>' + view.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div></div></div>' +
+      '<div class="card"><h3 class="card-h">Tasks by category</h3>' + taskList(view) + '</div>';
+  }
+  function drawToday() {
+    var box = $('today-out'), r = state.result, td = state.today, now = new Date();
+    if (!r) return;
+    if (!td.date) td.date = localIso(now);
+    var d = td.date.split('-').map(Number), isToday = td.date === localIso(now);
+    var tz = -new Date(d[0], d[1] - 1, d[2], 12).getTimezoneOffset() / 60;
+    var key = state.key + '|' + td.date + '|' + tz;
+    if (td.key !== key) { td.data = T.day(M, r, d[0], d[1], d[2], tz); td.key = key; if (td.block == null || !isToday) td.block = isToday ? T.blockIndex(now.getHours()) : 5; }
+    var D = td.data, nowIdx = isToday ? T.blockIndex(now.getHours()) : -1, B = D.blocks[td.block];
+    var nice = new Date(d[0], d[1] - 1, d[2]).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    var home = r.qimen.hour.palaces[r.qimen.hour.destiny[0].palace];
+    var head = '<tr><th>Two-hour block</th><th>You</th>' + T.TASKS.map(function (t) { return '<th>' + esc(t.cat) + '</th>'; }).join('') + '</tr>';
+    var rows = D.blocks.map(function (b, i) {
+      return '<tr data-block="' + i + '" tabindex="0" role="button" aria-pressed="' + (i === td.block) + '" class="' + (i === td.block ? 'picked' : '') + (i === nowIdx ? ' current' : '') + '"><th>' + b.label + (i === nowIdx ? ' <span class="nowtag">now</span>' : '') + '<small><span class="han">' + b.hourGz + '</span> hour · <span class="han">' + b.q.label + '</span></small></th>' +
+        '<td><span class="pill ' + b.view.you.rating + '">' + b.view.you.rating + '</span></td>' + b.view.tasks.map(function (t) { return '<td>' + chip(t.verdict, t.verdict === 'avoid' ? '–' : t.short) + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    box.innerHTML = '<section class="section" id="today"><div class="section-head"><h2>Today: ' + esc(nice) + '</h2><p>Charts for where you are now (your device clock, UTC' + (tz >= 0 ? '+' : '') + tz + '), mapped to your birth chart.</p></div>' +
+      '<div class="card today-bar"><div class="field"><label for="t-date">Date</label><input type="date" id="t-date" value="' + td.date + '"></div><button type="button" class="ghost" data-today="now">Jump to now</button>' +
+      '<p class="muted">You are read through your Life Stem <b class="han">' + esc(D.day.view.lifeStem) + '</b>, your birth palace (' + esc(D.day.view.home.dir) + '), birth door (' + esc(home.door.en) + ') and birth spirit (' + esc(home.spirit.en) + ').</p></div>' +
+      '<details class="fold"><summary>How the mapping works, and its limits</summary><div class="fold-body"><p>Each two-hour block and each day has its own Qi Men chart. Your birth day stem, called the Life Stem, is found on that chart: the palace it lands in is where you stand in that period. A task is judged by the palace holding its door or marker, and by whether that palace helps or works against yours.</p><p>Your birth palace, door and spirit come from your birth hour chart. Where they sit now shows whether your natural style is supported.</p><p>This follows the widely taught Life Stem method. It has not been checked against Joey Yap\'s own daily tools, and the day chart uses a convention that differs between schools. Treat verdicts as a tie-breaker between sound options.</p></div></details>' +
+      '<h3 class="sub">Through the day <span class="muted">· select a block. Letters show the direction to use.</span></h3><div class="scroll"><table class="grid tmatrix"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="muted fine">' + chip('go', 'Go') + ' supported for you · ' + chip('ok', 'Usable') + ' workable with care · ' + chip('avoid', '–') + ' avoid. From 23:00 the next day\'s pillar applies.</p></section>' +
+      '<section class="section swap" id="today-block">' + momentBlock('This period: ' + B.label, '<span class="han">' + B.dayGz + '</span> day · <span class="han">' + B.hourGz + '</span> hour · <span class="han">' + B.q.label + '</span>', B.q, B.view) + '</section>' +
+      '<section class="section" id="today-day">' + momentBlock('The day as a whole', '<span class="han">' + D.day.dayGz + '</span> day · <span class="han">' + D.day.q.label + '</span> · the background tone behind every block', D.day.q, D.day.view) + '</section>';
+  }
+  function setMode(m) {
+    state.mode = m;
+    Array.prototype.forEach.call(document.querySelectorAll('.modebar [data-mode]'), function (b) { b.setAttribute('aria-selected', String(b.dataset.mode === m)); });
+    $('today-out').hidden = m !== 'today'; $('out').hidden = m === 'today'; document.querySelector('.jump').hidden = m === 'today';
+    if (m === 'today') drawToday();
+  }
+  document.querySelector('.modebar').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b && b.dataset.mode !== state.mode) setMode(b.dataset.mode); });
+  function pickBlock(el) {
+    state.today.block = +el.dataset.block; var y = window.scrollY; drawToday(); window.scrollTo(0, y);
+    var s = $('today-block'); if (s && s.getBoundingClientRect().top > window.innerHeight - 120) s.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  $('today-out').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-block]'); if (b) { pickBlock(b); return; }
+    if (e.target.closest('[data-today="now"]')) { state.today.date = null; state.today.block = null; state.today.key = null; drawToday(); }
+  });
+  $('today-out').addEventListener('keydown', function (e) { var b = e.target.closest('[data-block]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickBlock(b); } });
+  $('today-out').addEventListener('change', function (e) { if (e.target.id === 't-date' && e.target.value) { state.today.date = e.target.value; state.today.block = null; drawToday(); } });
+
   function run() {
     var err = $('error');
     try {
@@ -228,6 +289,7 @@
       state.picked = null;
       err.hidden = true;
       draw();
+      if (state.mode === 'today') drawToday();
     } catch (e) { err.textContent = e.message; err.hidden = false; }
   }
 

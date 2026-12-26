@@ -73,6 +73,28 @@ body, .card, .fact, .tab, .rate { transition: background-color .2s, color .2s, b
 :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .error { color: var(--seal); margin-top: 12px; font-weight: 500; }
 
+.modebar { display: inline-flex; gap: 4px; margin-top: 16px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; max-width: 100%; }
+.modebar button { background: transparent; border: 0; border-radius: 7px; padding: 8px 16px; font-weight: 600; color: var(--muted); transition: background-color .18s, color .18s; }
+.modebar button[aria-selected="true"] { background: var(--band); color: var(--band-ink); }
+.today-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.today-bar p { flex: 1 1 260px; font-size: 14.5px; }
+.fold-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; max-width: 80ch; font-size: 15px; }
+.v { display: inline-block; min-width: 34px; text-align: center; font: 600 12.5px/1.5 var(--font-body); padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); background: var(--paper); }
+.v-go { background: var(--tint-good); color: var(--jade); border-color: var(--jade); }
+.v-ok { background: var(--tint-note); color: var(--ink); }
+.tmatrix { min-width: 760px; }
+.tmatrix td, .tmatrix thead th:not(:first-child) { text-align: center; white-space: nowrap; }
+.tmatrix thead th { white-space: normal; font-size: 12.5px; }
+.tmatrix tbody tr { cursor: pointer; transition: background-color .15s; }
+.tmatrix tbody tr:hover { background: var(--paper); }
+.tmatrix tbody tr.current th { box-shadow: inset 4px 0 0 var(--seal); }
+.tmatrix tbody tr.picked { background: var(--tint-note); outline: 2px solid var(--ink); outline-offset: -2px; }
+.tmatrix tbody th small { display: block; }
+.nowtag { font-size: 11px; background: var(--seal); color: #fff; border-radius: 8px; padding: 0 6px; vertical-align: 1px; }
+.tasks { display: flex; flex-direction: column; }
+.task { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.task:first-child { border-top: 0; padding-top: 0; }
+.task .v { min-width: 66px; font-size: 13px; padding: 2px 8px; }
 .jump { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 14px; }
 .jump a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 1px; }
 .jump a:hover { color: var(--ink); border-color: var(--ink); }
