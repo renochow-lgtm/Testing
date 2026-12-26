@@ -245,6 +245,19 @@ table { border-collapse: collapse; width: 100%; }
 .evidence .point { margin-bottom: 12px; }
 .point { max-width: 72ch; }
 .point .basis { font-size: 13px; color: var(--muted); margin-top: 1px; }
+.coach-hero { background: var(--band); color: var(--band-ink); border-color: var(--band); border-left: 6px solid var(--seal); display: flex; flex-direction: column; gap: 8px; }
+.coach-kicker { font-size: 12.5px; text-transform: uppercase; letter-spacing: .1em; opacity: .75; }
+.coach-theme { font-size: 21px; font-weight: 600; line-height: 1.35; text-wrap: balance; max-width: 60ch; }
+.coach-pep { max-width: 72ch; opacity: .92; }
+.coach-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.coach-box { --cat: var(--metal); border-top: 4px solid var(--cat); }
+.coach-box h3 { color: var(--cat); margin-bottom: 6px; }
+.coach-box ul { margin: 0; padding-left: 20px; max-width: 76ch; }
+.coach-box li { margin: 6px 0; }
+.coach-box li::marker { color: var(--cat); }
+.c-strength, .c-start { --cat: var(--wood); } .c-blind, .c-stop { --cat: var(--fire); } .c-timing { --cat: var(--water); } .c-q { --cat: var(--earth); }
+.c-q ul { list-style: none; padding-left: 0; } .c-q li { font-style: italic; padding-left: 12px; border-left: 3px solid var(--line); }
+@media (max-width: 900px) { .coach-grid { grid-template-columns: minmax(0, 1fr); } .coach-theme { font-size: 19px; } }
 .foot { margin: 40px 0 44px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; max-width: 84ch; }
 
 @media (max-width: 900px) {

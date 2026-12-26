@@ -351,6 +351,85 @@
       'Reply with only a JSON object with exactly these keys: overall, love, career, wealth, investing. Each value is an object {"headline": one plain sentence with the conclusion, "reading": 90 to 140 words, "actions": array of exactly 3 short practical actions, "why": one sentence}.\n\nCHART DATA:\n' + JSON.stringify(data);
   }
 
+  // ---- Coach view: direct, action-first advice ----
+  var COACH = {
+    companion: { mode: 'You back yourself', strength: 'You trust your own judgement, hold your ground and keep going when others quit.', blind: 'You can turn every room into a contest and find it hard to ask for help or share credit.', grow: 'Build alliances on purpose. Nobody scales alone, and you tend to try.', q: 'Who would move faster if you gave them the credit?' },
+    output: { mode: 'You create and express', strength: 'Ideas, content and solutions come out of you easily. You improve whatever you touch.', blind: 'You start more than you finish, and your honesty can land as criticism.', grow: 'Put your ideas where people can see them. Work nobody sees earns nothing.', q: 'Which unfinished idea would matter most if you shipped it this quarter?' },
+    wealth: { mode: 'You spot and close opportunities', strength: 'You see where the value is, act on it and judge things by results.', blind: 'You can chase too many deals at once and measure everything, people included, by return.', grow: 'Learn to ask for the money. Value you do not price is value you give away.', q: 'Which one opportunity deserves the attention you are spreading across five?' },
+    power: { mode: 'You carry responsibility', strength: 'You are disciplined, dependable under pressure and trusted with authority.', blind: 'You can be hard on yourself, rigid about rules and slow to rest.', grow: 'Take a role with real accountability. You grow when something depends on you.', q: 'Which standard are you holding that nobody asked you to hold?' },
+    resource: { mode: 'You learn first, then act', strength: 'You think deeply, absorb knowledge fast and people trust your judgement.', blind: 'You can keep preparing when it is time to move, and wait for certainty that never comes.', grow: 'Invest in learning and find a mentor. You have been running on instinct alone.', q: 'What do you already know enough about to act on this week?' }
+  };
+  var COACH_YEAR = {
+    '比肩': ['a year to back yourself', 'Take the independent path you have been postponing.', 'Do not split money or credit on a handshake.'],
+    '劫财': ['a year of rivals and shared spoils', 'Compete on your strengths and choose partners in writing.', 'Do not lend, guarantee or go halves on impulse.'],
+    '食神': ['a year to enjoy the work and build steadily', 'Create one thing you are proud of and let it compound.', 'Do not coast. Comfort is this year\'s trap.'],
+    '伤官': ['a year to be seen and to challenge the old way', 'Launch, publish, pitch. Put your ideas in front of people.', 'Do not pick fights with the people who sign off your work.'],
+    '偏财': ['a year of deals and side opportunities', 'Say yes to the meeting. Opportunities come through people.', 'Do not bet more than you can lose because one deal went well.'],
+    '正财': ['a year of steady, earned money', 'Turn effort into contracts, salary and recurring income.', 'Do not look for shortcuts. This year pays for consistency.'],
+    '七杀': ['a year of pressure that makes you sharper', 'Take the hard assignment. It is the one that promotes you.', 'Do not carry it alone or let stress set your tone at home.'],
+    '正官': ['a year of recognition through the proper channel', 'Go for the title, the mandate, the formal role.', 'Do not bend the rules. Reputation is the asset this year.'],
+    '偏印': ['a year to rethink and specialise', 'Study something unusual that sets you apart.', 'Do not withdraw. Share your thinking before it is perfect.'],
+    '正印': ['a year of support, learning and reputation', 'Ask mentors for help and collect the credential.', 'Do not wait to be invited. Support comes to those who ask.']
+  };
+  var COACH_STOP = { companion: 'Stop doing everything yourself. Delegate one thing this month that you believe only you can do.', output: 'Stop starting new things until the current one is finished and out of the door.', wealth: 'Stop chasing every opening. Pick the best one and say no to the rest.', power: 'Stop treating rest as a reward. Schedule it like a meeting.', resource: 'Stop researching past the point of decision. Set a deadline and move at 70% certainty.' };
+  var MONTHS = [['Feb', '寅', 'wood'], ['Mar', '卯', 'wood'], ['Apr', '辰', 'earth'], ['May', '巳', 'fire'], ['Jun', '午', 'fire'], ['Jul', '未', 'earth'], ['Aug', '申', 'metal'], ['Sep', '酉', 'metal'], ['Oct', '戌', 'earth'], ['Nov', '亥', 'water'], ['Dec', '子', 'water'], ['Jan', '丑', 'earth']];
+  var CLASH = { '子': '午', '午': '子', '丑': '未', '未': '丑', '寅': '申', '申': '寅', '卯': '酉', '酉': '卯', '辰': '戌', '戌': '辰', '巳': '亥', '亥': '巳' };
+  var DIR = { N: 'North', NE: 'North-East', E: 'East', SE: 'South-East', S: 'South', SW: 'South-West', W: 'West', NW: 'North-West' };
+
+  /** Coach view for one scope: theme, strengths, blind spots, start, stop, timing and questions. */
+  function coach(result, scope, nowYear) {
+    var b = result.bazi, st = b.strength, w = weights(b), f = result.forecast;
+    var q = scope === 'forecast' ? f.qimen : result.qimen[scope];
+    var keys = ['companion', 'output', 'wealth', 'power', 'resource'].sort(function (x, y) { return w[y] - w[x]; });
+    var top = COACH[keys[0]], second = COACH[keys[1]], low = COACH[keys[4]];
+    var fav = st.favourable[0], R = ratings(result, scope, nowYear);
+    var best = CATS.slice(1).sort(function (x, y) { return R[y].stars - R[x].stars; })[0], worst = CATS.slice(1).sort(function (x, y) { return R[x].stars - R[y].stars; })[0];
+    var out = { mode: top.mode, strengths: [top.strength, second.strength], blind: [top.blind, second.blind], start: [], stop: [], timing: [], questions: [top.q, low.q] };
+    var sectors = Object.keys(q.palaces).map(function (k) { return q.palaces[k]; }).filter(function (p) { return p && p.palace !== 5 && p.door && p.door.nature === 'auspicious' && p.rating !== 'unfavourable'; }).map(function (p) { return DIR[p.name.dir] + ' (' + p.door.en + ' Door)'; });
+    if (scope === 'forecast') {
+      var a = f.pillar, y = COACH_YEAR[a.stemTenGod.cn];
+      out.theme = f.year + ' is ' + y[0] + '. Your strongest area is ' + CAT_TITLE[best].toLowerCase() + ' (' + R[best].stars + '/5); the one that needs deliberate work is ' + CAT_TITLE[worst].toLowerCase() + ' (' + R[worst].stars + '/5).';
+      out.start.push(y[1]); out.stop.push(y[2]);
+      var natalBr = b.pillars.map(function (p) { return p.branch.cn; });
+      var push = MONTHS.filter(function (m) { return st.favourable.indexOf(m[2]) >= 0 && natalBr.indexOf(CLASH[m[1]]) < 0; }).map(function (m) { return m[0]; });
+      var guard = MONTHS.filter(function (m) { return natalBr.indexOf(CLASH[m[1]]) >= 0 || m[1] === CLASH[a.branch.cn]; }).map(function (m) { return m[0]; });
+      if (push.length) out.timing.push('Months to push (launch, pitch, negotiate): ' + push.join(', ') + '.');
+      if (guard.length) out.timing.push('Months to protect (review, rest, avoid big commitments): ' + guard.join(', ') + '.');
+      if (a.stars.indexOf('Nobleman') >= 0) out.start.push('Ask for help. This year has helpful people in it, but only if you ask.');
+      if (a.stars.indexOf('Void') >= 0) out.stop.push('Stop counting gains before they are confirmed. Get it in writing.');
+    } else {
+      out.theme = top.mode + '. That is how you win. Your growth edge is the opposite muscle: ' + low.grow.charAt(0).toLowerCase() + low.grow.slice(1);
+      out.start.push(low.grow);
+      out.stop.push(COACH_STOP[keys[0]]);
+      if (scope === 'hour') {
+        var cur = b.luck.cycles.filter(function (c) { return nowYear >= c.startYear && nowYear <= c.endYear; })[0];
+        if (cur) out.timing.push('You are in the ' + cur.startYear + ' to ' + cur.endYear + ' ten-year cycle. ' + cap(COACH_YEAR[cur.stemTenGod.cn][0].replace('a year', 'a decade')) + ': ' + COACH_YEAR[cur.stemTenGod.cn][1]);
+      }
+    }
+    out.start.push('Feed your ' + fav + ' element: spend more time on ' + ELEMENT_USE[fav].fields.split(', ').slice(0, 3).join(', ') + '-type activity, and favour the ' + ELEMENT_USE[fav].dir + ' sector.');
+    out.stop.push(st.supportScore >= 50 ? 'Stop waiting for permission. Your chart has enough strength: it needs output, not more input.' : 'Stop taking on more than you can carry. Build support first, then stretch.');
+    if (sectors.length) out.timing.push('For important talks and decisions in this chart, the supportive directions are ' + sectors.slice(0, 3).join(', ') + '.');
+    out.questions.push(scope === 'forecast' ? 'On 31 December ' + f.year + ', what one result would make this year a win?' : 'What would you attempt if you trusted your strengths fully?');
+    return out;
+  }
+
+  function coachPrompt(result, scope, nowYear) {
+    var b = result.bazi, f = result.forecast, C = coach(result, scope, nowYear), M = matrix(result, scope, nowYear);
+    var data = {
+      scope: scope === 'forecast' ? 'Year ' + f.year + ' ' + f.name : SCOPES[scope].title,
+      gender: result.input.gender, signals: signals(result, nowYear),
+      annualPillar: scope === 'forecast' ? { stem: f.pillar.stemTenGod.en, branch: f.pillar.branchTenGod.en, meetsNatal: f.pillar.natalRelations.map(function (r) { return r.type + ' with ' + r.pillar + ' pillar'; }), stars: f.pillar.stars } : undefined,
+      ratings: CATS.reduce(function (o, c) { o[c] = ratings(result, scope, nowYear)[c].stars + ' of 5'; return o; }, {}),
+      ruleBasedCoachNotes: C,
+      observations: CATS.reduce(function (o, c) { o[c] = M[c].map(function (p) { return p.text; }); return o; }, {})
+    };
+    return 'You are a Chinese metaphysics coach in the modern, practical tradition: energetic, direct and action-first. Your philosophy: the chart is a map of potential, not a sentence; destiny is roughly a third chart, a third environment and a third action, and action is the part the person controls. You do not flatter and you do not frighten. You name the strength, name the blind spot plainly, and turn both into something to do this week. ' +
+      'The chart data below was computed by software and is correct. Write in your own words; do not quote or imitate any named teacher or book. ' +
+      'STYLE: speak to "you". Short, punchy sentences. Plain everyday English with no Chinese characters, pinyin or technical terms (no Day Master, Ten Gods, Hurting Officer, palaces, doors and so on); the five elements and animal years may be named. Every point must be specific to this chart, not generic self-help. ' +
+      'RULES: tendencies, never certainties. No predictions of death, illness or disaster. Never name securities or say buy or sell. Do not tell the person to leave or marry anyone. No markdown.\n\n' +
+      'Reply with only a JSON object: {"theme": one bold sentence that sums up the coaching message, "pep": 60 to 90 words of straight talk, "strengths": array of 3 short sentences, "blindspots": array of 3 short sentences, "start": array of 3 actions to start, "stop": array of 3 things to stop, "timing": array of 1 to 3 sentences on when to push and when to hold back, "questions": array of 3 reflective coaching questions}.\n\nCHART DATA:\n' + JSON.stringify(data);
+  }
+
   /** Flat section list, kept for the command-line report. */
   function read(result, nowYear) {
     var out = [];
@@ -377,5 +456,5 @@
     };
   }
 
-  return { read: read, matrix: matrix, ratings: ratings, timing: timing, aiPrompt: aiPrompt, CATS: CATS, CAT_TITLE: CAT_TITLE, SCOPES: SCOPES, signals: signals, GOD_THEME: GOD_THEME, STAR_NOTE: STAR_NOTE, DOOR_NOTE: DOOR_NOTE, SPIRIT_NOTE: SPIRIT_NOTE, ELEMENT_USE: ELEMENT_USE };
+  return { read: read, matrix: matrix, ratings: ratings, coach: coach, coachPrompt: coachPrompt, timing: timing, aiPrompt: aiPrompt, CATS: CATS, CAT_TITLE: CAT_TITLE, SCOPES: SCOPES, signals: signals, GOD_THEME: GOD_THEME, STAR_NOTE: STAR_NOTE, DOOR_NOTE: DOOR_NOTE, SPIRIT_NOTE: SPIRIT_NOTE, ELEMENT_USE: ELEMENT_USE };
 });

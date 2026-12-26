@@ -154,6 +154,24 @@
       '<p class="muted">' + (a && a.status === 'error' ? '<span class="err">' + esc(a.msg) + '</span>' : a && a.status === 'done' ? 'Written by Claude from this chart.' : 'Claude reads the computed chart and explains all five areas in plain language. Uses your Claude usage.') + '</p></div>';
   }
 
+  function coachBlock(r) {
+    var C = I.coach(r, state.scope, nowYear), key = 'coach|' + aiKey(), a = state.ai[key];
+    var x = a && a.status === 'done' ? a.data : null, loading = a && a.status === 'loading';
+    var arr = function (v, fb) { return Array.isArray(v) && v.length ? v.slice(0, 4).map(String) : fb; };
+    var list = function (items) { return '<ul>' + items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'; };
+    var box = function (cls, title, items) { return items.length ? '<div class="card coach-box ' + cls + '"><h3>' + title + '</h3>' + list(items) + '</div>' : ''; };
+    var bar;
+    if (state.sample === undefined) bar = '';
+    else if (state.sample === null) bar = '';
+    else if (loading) bar = '<div class="ai-bar"><p class="ai-status" role="status"><span class="spin" aria-hidden="true"></span> Your coach is preparing straight talk. This can take up to a minute.</p><button type="button" class="ghost" data-ai="stop">Stop</button></div>';
+    else bar = '<div class="ai-bar"><button type="button" class="primary" data-coach="' + (x ? 'again' : 'go') + '">' + (x ? 'Ask the coach again' : 'Get my personal coaching') + '</button><p class="muted">' + (a && a.status === 'error' ? '<span class="err">' + esc(a.msg) + '</span>' : x ? 'Written by Claude from this chart.' : 'Claude turns this chart into straight-talking, personal coaching. Uses your Claude usage.') + '</p></div>';
+    return '<section class="section" id="coach"><div class="section-head"><h2>Coach view: ' + esc(scopeLabel(r, state.scope)) + '</h2><p>Straight talk and what to do about it. Your chart is potential; action converts it.</p></div>' +
+      '<div class="card coach-hero"><p class="coach-kicker">The message</p><p class="coach-theme">' + esc(x && x.theme ? String(x.theme) : C.theme) + '</p>' + (x && x.pep ? '<p class="coach-pep">' + esc(String(x.pep)) + '</p>' : loading ? '<div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>' : '') + '</div>' + bar +
+      '<div class="coach-grid">' + box('c-strength', 'Play to your strengths', arr(x && x.strengths, C.strengths)) + box('c-blind', 'Watch your blind spots', arr(x && x.blindspots, C.blind)) +
+      box('c-start', 'Start doing', arr(x && x.start, C.start)) + box('c-stop', 'Stop doing', arr(x && x.stop, C.stop)) + '</div>' +
+      box('c-timing', 'When to push, when to hold', arr(x && x.timing, C.timing)) + box('c-q', 'Questions your coach would ask', arr(x && x.questions, C.questions)) + '</section>';
+  }
+
   function readingBlock(r) {
     var Mx = I.matrix(r, state.scope, nowYear), Rt = I.ratings(r, state.scope, nowYear);
     var a = state.ai[aiKey()];
@@ -182,7 +200,7 @@
   function drawZone(animate) {
     var r = state.result, z = $('zone');
     if (!z) return;
-    z.innerHTML = scopeTabs(r) + '<div class="zone-body' + (animate ? ' swap' : '') + '">' + qimenBlock(r) + readingBlock(r) + '</div>';
+    z.innerHTML = scopeTabs(r) + '<div class="zone-body' + (animate ? ' swap' : '') + '">' + qimenBlock(r) + readingBlock(r) + coachBlock(r) + '</div>';
     var on = z.querySelector('.tab[aria-selected="true"]');
     if (on && on.scrollIntoView && z.querySelector('.tabs').scrollWidth > z.querySelector('.tabs').clientWidth) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
@@ -214,14 +232,14 @@
   }
 
   var ctl = null;
-  function askAi(fresh) {
-    var key = aiKey(), r = state.result;
+  function askAi(fresh, isCoach) {
+    var key = (isCoach ? 'coach|' : '') + aiKey(), r = state.result;
     if (!state.sample) return;
     ctl = new AbortController();
     state.ai[key] = { status: 'loading' };
     drawZone(false);
-    state.sample.json(I.aiPrompt(r, state.scope, nowYear), { signal: ctl.signal, cache: fresh ? false : { gcTime: 3600000 } }).then(function (data) {
-      if (!data || typeof data !== 'object' || !data.overall) throw { code: 'invalid_json' };
+    state.sample.json(isCoach ? I.coachPrompt(r, state.scope, nowYear) : I.aiPrompt(r, state.scope, nowYear), { signal: ctl.signal, cache: fresh ? false : { gcTime: 3600000 } }).then(function (data) {
+      if (!data || typeof data !== 'object' || !(isCoach ? data.theme : data.overall)) throw { code: 'invalid_json' };
       state.ai[key] = { status: 'done', data: data };
     }).catch(function (e) {
       var code = e && e.code;
@@ -238,8 +256,9 @@
     run();
   });
   $('out').addEventListener('click', function (e) {
-    var t = e.target.closest('[data-scope],[data-ai],[data-palace]');
+    var t = e.target.closest('[data-scope],[data-ai],[data-coach],[data-palace]');
     if (!t) return;
+    if (t.dataset.coach) { askAi(t.dataset.coach === 'again', true); return; }
     if (t.dataset.ai) { if (t.dataset.ai === 'stop') { if (ctl) ctl.abort(); } else askAi(t.dataset.ai === 'again'); return; }
     if (t.dataset.scope) {
       if (t.dataset.scope === state.scope) return;
