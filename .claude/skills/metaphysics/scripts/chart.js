@@ -14,6 +14,7 @@
  *   --lon DEG --tz TZ     use instead of --city: longitude (east +) and IANA zone or UTC offset in hours
  *   --name TEXT           label for the report
  *   --true-solar          plot on true solar time. Default is clock time, which matches Joey Yap charts
+ *   --forecast YYYY       year to forecast: its Bazi pillar and its Qi Men chart (default: the current year)
  *   --year YYYY           "current year" for luck and annual analysis (default: this year)
  *   --format md|json      output to stdout (default md)
  *   --html FILE           also write a self-contained visual report (charts drawn as SVG)
@@ -44,7 +45,7 @@ if (!args.time || !/^\d{1,2}:\d{2}$/.test(args.time)) fail('--time HH:MM is requ
 const [year, month, day] = args.date.split('-').map(Number);
 const [hour, minute] = args.time.split(':').map(Number);
 const nowYear = args.year ? +args.year : new Date().getFullYear();
-const input = { year, month, day, hour, minute, gender: args.gender, name: args.name, trueSolar: !!args['true-solar'], nowYear };
+const input = { year, month, day, hour, minute, gender: args.gender, name: args.name, trueSolar: !!args['true-solar'], nowYear, forecastYear: args.forecast ? +args.forecast : nowYear };
 if (args.city) input.city = args.city;
 if (args.lon != null) input.lon = +args.lon;
 if (args.tz != null) input.tz = args.tz;
@@ -59,7 +60,7 @@ if (args.html) {
   html = html.replace('<link rel="stylesheet" href="style.css">', () => '<style>\n' + fs.readFileSync(path.join(APP, 'style.css'), 'utf8') + '</style>');
   const utc = result.time.utcOffsetHours;
   const known = M.cities.find((c) => result.time.place.startsWith(c.name + ','));
-  const preset = { name: args.name || '', date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`, gender: args.gender, trueSolar: input.trueSolar, city: known ? known.name : null, lon: result.time.longitude, utc, nowYear };
+  const preset = { name: args.name || '', date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`, gender: args.gender, trueSolar: input.trueSolar, forecastYear: input.forecastYear, city: known ? known.name : null, lon: result.time.longitude, utc, nowYear };
   html = html.replace(/<script src="([\w.]+)"><\/script>/g, (m, f) => (f === 'app.js' ? '<script>window.META_PRESET=' + JSON.stringify(preset).replace(/</g, '\\u003c') + ';</script>\n' : '') + '<script>\n' + fs.readFileSync(path.join(APP, f), 'utf8') + '\n</script>');
   fs.writeFileSync(args.html, html);
   console.error('Wrote ' + path.resolve(args.html));
@@ -70,6 +71,7 @@ if (args.format === 'json') {
   const out = {
     input: result.input, time: result.time, warnings: result.warnings,
     bazi: Object.assign({}, result.bazi, { _gz: undefined, _lunarA: undefined }),
+    forecast: Object.assign({}, result.forecast, { qimen: strip(result.forecast.qimen) }),
     qimen: { hour: strip(result.qimen.hour), day: strip(result.qimen.day), year: strip(result.qimen.year) },
     signals: I.signals(result, nowYear), reading
   };
@@ -96,9 +98,9 @@ if (args.format === 'json') {
   b.luck.cycles.forEach((c) => L.push(`- ${c.startYear}-${c.endYear} age ${c.startAge}-${c.endAge}: ${c.gz} ${c.stemTenGod.cn}/${c.branchTenGod.cn}${nowYear >= c.startYear && nowYear <= c.endYear ? '  <- current' : ''}${c.natalRelations.length ? '  [' + c.natalRelations.map((r) => r.cn + ' ' + r.pillar).join(', ') + ']' : ''}`));
   L.push('', '### Annual pillars');
   b.annual.forEach((a) => L.push(`- ${a.year} age ${a.age}: ${a.gz} ${a.stemTenGod.cn}/${a.branchTenGod.cn}${a.natalRelations.length ? '  [' + a.natalRelations.map((r) => r.cn + ' ' + r.pillar).join(', ') + ']' : ''}${a.stars.length ? '  stars: ' + a.stars.join(', ') : ''}`));
-  for (const k of ['hour', 'day', 'year']) {
-    const q = result.qimen[k];
-    L.push('', `## Qi Men ${k} chart${k === 'hour' ? ' (destiny chart)' : ''}`, 'Basis: ' + JSON.stringify(q.basis), '```', R.qimenText(q), '```');
+  for (const k of ['hour', 'day', 'year', 'forecast']) {
+    const q = k === 'forecast' ? result.forecast.qimen : result.qimen[k];
+    L.push('', k === 'forecast' ? `## Qi Men chart of ${result.forecast.year} ${result.forecast.gz} ${result.forecast.name}` : `## Qi Men ${k} chart${k === 'hour' ? ' (destiny chart)' : ''}`, 'Basis: ' + JSON.stringify(q.basis), '```', R.qimenText(q), '```');
     if (q.global.length) L.push('Patterns: ' + q.global.map((g) => `${g.cn} (${g.en})`).join('; '));
     L.push('Palace conditions:');
     [4, 9, 2, 3, 7, 8, 1, 6].forEach((p) => { const c = q.palaces[p]; L.push(`- ${c.name.cn}${p} ${c.name.dir} [${c.rating}, ${c.score}]: ${c.notes.map((n) => n.cn).join(', ') || 'none'}`); });

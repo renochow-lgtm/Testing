@@ -37,6 +37,7 @@
   var STAGE_START = [11, 6, 2, 9, 2, 9, 5, 0, 8, 3]; // branch index of 长生 for each stem
 
   var mod = function (n, m) { return ((n % m) + m) % m; };
+  var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
   var gzIndex = function (s, b) { return mod(6 * s - 5 * b, 60); };
   var gzFromIndex = function (n) { return STEMS[n % 10] + BRANCHES[n % 12]; };
   var parseGz = function (gz) {
@@ -275,22 +276,24 @@
       return out;
     }
     var ss = yun.getStartSolar();
-    var annual = [];
-    for (var y = nowYear - 1; y <= nowYear + 5; y++) {
+    function annualFor(y) {
       var g = parseGz(gzFromIndex(mod(y - 4, 60)));
       var cyc = cycles.filter(function (c) { return y >= c.startYear && y <= c.endYear; })[0];
-      annual.push({
-        year: y, age: y - birthYear + 1, gz: g.gz, stem: stemInfo(g.s), branch: branchInfo(g.b),
+      return {
+        year: y, age: y - birthYear + 1, gz: g.gz, name: cap(ELEMENTS[STEM_EL[g.s]]) + ' ' + ANIMALS[g.b], stem: stemInfo(g.s), branch: branchInfo(g.b),
         stemTenGod: tenGod(dm, g.s), branchTenGod: tenGod(dm, STEMS.indexOf(HIDDEN[BRANCHES[g.b]][0])),
         luckCycle: cyc ? cyc.gz : null, natalRelations: natalRelations(BRANCHES[g.b], STEMS[g.s]),
+        favourableCount: (strength.favourable.indexOf(ELEMENTS[STEM_EL[g.s]]) >= 0 ? 1 : 0) + (strength.favourable.indexOf(ELEMENTS[BRANCH_EL[g.b]]) >= 0 ? 1 : 0),
         stars: [
           peachBlossom(dayBranch) === BRANCHES[g.b] ? 'Peach Blossom' : null,
           horseOf(dayBranch) === BRANCHES[g.b] ? 'Travelling Horse' : null,
           NOBLE[dayStem].indexOf(BRANCHES[g.b]) >= 0 ? 'Nobleman' : null,
           dayVoid.indexOf(BRANCHES[g.b]) >= 0 ? 'Void' : null
         ].filter(Boolean)
-      });
+      };
     }
+    var annual = [];
+    for (var y = nowYear - 1; y <= nowYear + 5; y++) annual.push(annualFor(y));
     return {
       pillars: pillars, dayMaster: Object.assign({ stage: pillars[1].stage }, stemInfo(dm)),
       elementScore: score, elementCount: count, tenGodWeight: godWeight, strength: strength,
@@ -301,7 +304,7 @@
         startAge: yun.getStartYear() + 'y ' + yun.getStartMonth() + 'm ' + yun.getStartDay() + 'd after birth',
         startDate: ss.toYmd(), cycles: cycles
       },
-      annual: annual, _gz: gzs, _lunarA: A
+      annual: annual, annualFor: annualFor, _gz: gzs, _lunarA: A
     };
   }
 
@@ -534,6 +537,16 @@
     return { hour: hour, day: day, year: year };
   }
 
+  // Qi Men chart of any calendar year: always yin dun, 60-year yuan with ju 1, 4, 7.
+  function yearChart(solarYear) {
+    var g = parseGz(gzFromIndex(mod(solarYear - 4, 60)));
+    var yy = mod(Math.floor((solarYear - 1864) / 60), 3);
+    var q = plot('yin', [1, 4, 7][yy], g);
+    q.kind = 'year'; q.forYear = solarYear;
+    q.basis = { yuan: YUAN[yy], cycleStart: 1864 + Math.floor((solarYear - 1864) / 60) * 60, method: '60-year yuan, yin dun 1/4/7' };
+    return q;
+  }
+
   // Key reference points for a destiny reading on the hour chart.
   function destinyMarkers(q, bazi) {
     var gz = bazi._gz;
@@ -576,6 +589,12 @@
     qimen.hour.destiny = destinyMarkers(qimen.hour, bazi);
     qimen.day.destiny = destinyMarkers(qimen.day, bazi);
     qimen.year.destiny = destinyMarkers(qimen.year, bazi);
+    var fy = +(input.forecastYear || nowYear);
+    var fq = yearChart(fy);
+    fq.destiny = destinyMarkers(fq, bazi);
+    var fp = bazi.annualFor(fy);
+    if (!bazi.annual.some(function (a) { return a.year === fy; })) { bazi.annual.push(fp); bazi.annual.sort(function (a, b) { return a.year - b.year; }); }
+    var forecast = { year: fy, gz: fp.gz, name: fp.name, pillar: fp, qimen: fq };
     var clock = dayHour(t.clockMs), solar = dayHour(t.trueSolarMs);
     var cp = parts(t.chartMs);
     var warnings = [];
@@ -594,12 +613,12 @@
         clock: fmt(t.clockMs), trueSolar: fmt(t.trueSolarMs), usedForCharts: fmt(t.chartMs), trueSolarUsed: t.trueSolarUsed,
         shiftMinutes: t.shiftMin, equationOfTimeMin: t.eotMin, longitudeCorrectionMin: t.lonCorrectionMin, utc: fmt(t.utcMs)
       },
-      warnings: warnings, bazi: bazi, qimen: qimen
+      warnings: warnings, bazi: bazi, qimen: qimen, forecast: forecast
     };
   }
 
   return {
-    compute: compute, plot: plot, tenGod: tenGod, cities: CITIES,
+    compute: compute, plot: plot, yearName: function (y) { var n = mod(y - 4, 60); return { gz: gzFromIndex(n), name: cap(ELEMENTS[STEM_EL[n % 10]]) + ' ' + ANIMALS[n % 12] }; }, tenGod: tenGod, cities: CITIES,
     tables: { STEMS: STEMS, BRANCHES: BRANCHES, STEM_PY: STEM_PY, BRANCH_PY: BRANCH_PY, ELEMENTS: ELEMENTS, ELEMENT_CN: ELEMENT_CN, STEM_EL: STEM_EL, BRANCH_EL: BRANCH_EL, PALACES: PALACES, RING: RING, FORMATIONS: FORMATIONS, TERM_EN: TERM_EN }
   };
 });

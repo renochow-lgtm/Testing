@@ -77,8 +77,7 @@
   }
   function describePalace(m) {
     if (!m) return '';
-    var bits = [m.palaceName + ' holds ' + m.spirit + ', ' + m.star + ' and ' + m.door];
-    bits.push('(' + [SPIRIT_NOTE[m.spirit], STAR_NOTE[m.star], DOOR_NOTE[m.door]].join('; ') + ')');
+    var bits = [m.palaceName + ', which holds ' + m.spirit + ', ' + m.star + ' and ' + m.door + ' (' + [SPIRIT_NOTE[m.spirit], STAR_NOTE[m.star], DOOR_NOTE[m.door]].join('; ') + ').'];
     if (m.void) bits.push('The palace is void, so results come late or arrive hollow until the void is filled by timing.');
     if (m.horse) bits.push('The Horse star is here, pointing to movement, travel and fast change.');
     if (m.notes.length) bits.push('Conditions: ' + m.notes.join(', ') + '.');
@@ -87,154 +86,225 @@
   var role = function (q, r) { return q.destiny.filter(function (m) { return m.role.indexOf(r) === 0; })[0]; };
   var tend = function (m) { return m.rating === 'favourable' ? 'a supportive placement' : m.rating === 'unfavourable' ? 'a demanding placement that needs careful handling' : 'a mixed placement'; };
 
-  function read(result, nowYear) {
-    var b = result.bazi, q = result.qimen.hour;
-    var male = result.input.gender === 'male';
-    var w = weights(b), st = b.strength, dm = b.dayMaster;
-    var strong = st.supportScore >= 50;
+  var PAL_EL = { 1: 'water', 2: 'earth', 3: 'wood', 4: 'wood', 6: 'metal', 7: 'metal', 8: 'earth', 9: 'fire' };
+  var EL = ['wood', 'fire', 'earth', 'metal', 'water'];
+  var CATS = ['overall', 'love', 'career', 'wealth', 'investing'];
+  var CAT_TITLE = { overall: 'Overall', love: 'Love and relationships', career: 'Career', wealth: 'Wealth', investing: 'Investing' };
+  var PILLAR_AREA = { year: 'the wider environment and elders', month: 'career and parents', day: 'self, home and spouse', hour: 'plans, children and team' };
+  var GOD_CAREER = {
+    比肩: 'Peers and partners shape the year. Build alliances and protect your own lane.', 劫财: 'Rivals are active. Compete on results and keep scope and credit clearly documented.',
+    食神: 'A build-and-ship year. Launch products, content and systems; reputation grows from craft.', 伤官: 'A year to challenge the status quo. Strong for innovation and visibility, with friction against bosses and rules.',
+    偏财: 'Commercial opportunities and side projects multiply. Good for business development and new markets.', 正财: 'Steady, earned progress. Delivery and reliability are rewarded.',
+    七杀: 'A proving-ground year: pressure, competition and sudden demands. Decisive action converts it into authority.', 正官: 'Recognition, promotion and structure. Work within the system and protect your reputation.',
+    偏印: 'A strategy and specialisation year. Good for research and repositioning, slower for visible wins.', 正印: 'Backing, mentors and credentials. Consolidate, learn and let sponsors open doors.'
+  };
+  var GOD_WEALTH = {
+    比肩: 'Income is shared or contested. Split terms clearly.', 劫财: 'Leakage risk through friends, partners and impulse. No guarantees or informal loans.',
+    食神: 'Output feeds wealth: what you make this year turns into steady income.', 伤官: 'Bold ideas can pay well, with bigger swings. Take profits; do not let confidence set position size.',
+    偏财: 'Deal flow and investment opportunity rise, with more variance.', 正财: 'Earned income and savings grow steadily.',
+    七杀: 'Money comes with pressure and obligations. Budget for costs you did not plan.', 正官: 'Money follows rank and compliance. Clean books matter.',
+    偏印: 'Wealth is quieter. Invest in skills and positioning.', 正印: 'Assets, property and long-hold positions are favoured over trading income.'
+  };
+
+  function relation(a, b) {
+    var d = ((EL.indexOf(PAL_EL[b]) - EL.indexOf(PAL_EL[a])) % 5 + 5) % 5;
+    return ['The two palaces share one element, so the two sides are aligned.', 'Your palace produces it: you give more than you receive here, and effort flows outward.',
+      'Your palace controls it: it can be won, with effort.', 'Its palace controls yours: it sets the pace and puts you under pressure.', 'Its palace produces yours: support flows towards you.'][d];
+  }
+  var blank = function () { return { overall: [], love: [], career: [], wealth: [], investing: [] }; };
+  var pt = function (text, basis) { return { text: text, basis: basis }; };
+  var push = function (arr, p) { if (p) arr.push(p); };
+
+  // ---- Bazi natal chart ----
+  function natal(result, nowYear) {
+    var b = result.bazi, male = result.input.gender === 'male';
+    var w = weights(b), st = b.strength, dm = b.dayMaster, strong = st.supportScore >= 50;
     var gw = function (n) { return b.tenGodWeight[n] || 0; };
     var ranked = Object.keys(GROUPS).sort(function (a, c) { return w[c] - w[a]; });
     var missing = Object.keys(b.elementCount).filter(function (e) { return b.elementCount[e] === 0; });
     var stemGods = [0, 1, 3].map(function (i) { return b.pillars[i].tenGod.cn; });
-    var dayBranchRel = b.interactions.filter(function (x) { return x.between && x.between.indexOf('day') >= 0 && x.type.indexOf('branch') === 0; });
+    var dayRel = b.interactions.filter(function (x) { return x.between && x.between.indexOf('day') >= 0 && x.type.indexOf('branch') === 0; });
     var cur = b.luck.cycles.filter(function (c) { return nowYear >= c.startYear && nowYear <= c.endYear; })[0];
-    var S = [];
-    var sec = function (id, title, points) { S.push({ id: id, title: title, points: points.filter(Boolean) }); };
-    var pt = function (text, basis) { return { text: text, basis: basis }; };
+    var ahead = b.annual.filter(function (a) { return a.year >= nowYear; });
+    var yl = function (arr, f) { return arr.map(f || function (a) { return a.year + ' (' + a.gz + ')'; }).join(', '); };
+    var M = blank();
 
-    // ---- Overview ----
-    sec('overview', 'Core profile', [
-      pt('Day Master: ' + DAY_MASTER[dm.cn], dm.cn + ' day stem, born in ' + b.pillars[1].branch.cn + ' month (' + b.pillars[1].stage.cn + ' stage)'),
-      pt('The Day Master reads as ' + st.level + ' (support score ' + st.supportScore + ' of 100). ' +
-        (strong ? 'There is enough personal capacity to take on output, wealth and responsibility directly, so the chart benefits from being stretched.' :
-          'Capacity is spread thin against the demands in the chart, so backing, learning, partners and pacing matter more than raw effort.'),
-        'weighted five-element score; month branch ' + (st.monthSupport ? 'supports' : 'does not support') + ' the Day Master'),
-      pt('Favourable elements: ' + list(st.favourable.map(cap)) + '. Lean towards ' + st.favourable.map(function (e) { return ELEMENT_USE[e].fields.split(', ').slice(0, 3).join(', ') + ' (' + cap(e) + ')'; }).join('; ') +
-        '. Supportive directions: ' + st.favourable.map(function (e) { return ELEMENT_USE[e].dir; }).join('; ') + '.', 'strength reading; less helpful elements are ' + list(st.unfavourable)),
-      pt('Dominant energy is ' + GROUPS[ranked[0]].label + ' at ' + Math.round(w[ranked[0]] / w.total * 100) + '% of the chart, followed by ' + GROUPS[ranked[1]].label +
-        '. This makes for someone who is ' + GROUPS[ranked[0]].trait + '.', 'ten-god weights across stems and hidden stems'),
-      missing.length ? pt('No ' + list(missing) + ' in the eight characters. The missing element becomes a recurring theme: it is sought through people, places and timing rather than supplied naturally.', 'element count') : null,
-      b.stars.length ? pt('Symbolic stars: ' + b.stars.map(function (s) { return s.en + ' ' + s.cn + ' in the ' + s.pillar + ' pillar'; }).join('; ') + '.', 'stars from day stem and branch') : null
-    ]);
+    push(M.overall, pt('Day Master: ' + DAY_MASTER[dm.cn], dm.cn + ' day stem, born in ' + b.pillars[1].branch.cn + ' month'));
+    push(M.overall, pt('The Day Master reads as ' + st.level + ' (support ' + st.supportScore + ' of 100). ' + (strong ? 'There is enough personal capacity to take on output, wealth and responsibility directly, so the chart benefits from being stretched.' : 'Capacity is spread thin against the demands in the chart, so backing, learning, partners and pacing matter more than raw effort.'), 'weighted five-element score'));
+    push(M.overall, pt('Favourable elements: ' + list(st.favourable.map(cap)) + '. Supportive directions: ' + st.favourable.map(function (e) { return ELEMENT_USE[e].dir; }).join('; ') + '. Less helpful: ' + list(st.unfavourable.map(cap)) + '.', 'strength reading'));
+    push(M.overall, pt('Dominant structure is ' + GROUPS[ranked[0]].label + ' at ' + Math.round(w[ranked[0]] / w.total * 100) + '% of the chart, then ' + GROUPS[ranked[1]].label + '. This describes someone ' + GROUPS[ranked[0]].trait + '.', 'ten-god weights'));
+    if (missing.length) push(M.overall, pt('No ' + list(missing) + ' in the eight characters. The missing element becomes a recurring theme, sought through people, places and timing.', 'element count'));
+    if (cur) push(M.overall, pt('Current ten-year cycle ' + cur.gz + ' (' + cur.startYear + ' to ' + cur.endYear + '): ' + cur.stemTenGod.cn + ' on the stem, ' + cur.branchTenGod.cn + ' on the branch. First half: ' + GOD_THEME[cur.stemTenGod.cn] + '. Second half: ' + GOD_THEME[cur.branchTenGod.cn] + '.', 'luck cycle'));
 
-    // ---- Love ----
     var spouseGods = male ? ['正财', '偏财'] : ['正官', '七杀'];
     var spouseW = gw(spouseGods[0]) + gw(spouseGods[1]);
-    var spouseEl = male ? st.roles.wealth : st.roles.power;
-    var sp = b.spousePalace;
-    var loveYears = b.annual.filter(function (a) {
-      return a.year >= nowYear && (spouseGods.indexOf(a.stemTenGod.cn) >= 0 || a.stars.indexOf('Peach Blossom') >= 0 ||
-        a.natalRelations.some(function (r) { return r.pillar === 'day' && (r.type === 'combine' || r.type === 'stem-combine'); }));
-    });
-    var loveRisk = b.annual.filter(function (a) { return a.year >= nowYear && a.natalRelations.some(function (r) { return r.pillar === 'day' && r.type === 'clash'; }); });
-    var partnerStem = male ? '乙' : '庚';
-    var partnerM = role(q, male ? 'wife' : 'husband'), harmonyM = role(q, 'relationships'), selfM = role(q, 'self');
-    sec('love', 'Love and relationships', [
-      pt('The spouse star is ' + cap(spouseEl) + ' (' + spouseGods.join(' / ') + '). ' +
-        (spouseW === 0 ? 'It does not appear in the natal chart. Relationships tend to arrive through timing (luck cycles and years that bring ' + cap(spouseEl) + ') and often start later or follow a less conventional route.' :
-          spouseW >= 30 ? 'It is prominent, so relationships are a major life theme and attraction comes easily. The work is in choosing well and staying focused.' :
-            'It is present at a moderate level, a workable base for a committed relationship.'),
-        'spouse star weight ' + Math.round(spouseW) + ' of 100'),
-      stemGods.indexOf(spouseGods[0]) >= 0 && stemGods.indexOf(spouseGods[1]) >= 0 ?
-        pt('Both forms of the spouse star show on the heavenly stems. Feelings can be pulled in two directions, so clarity and boundaries protect a long-term relationship.', spouseGods.join(' and ') + ' both visible on stems') : null,
-      pt('The spouse palace (day branch) is ' + sp.branch.cn + ' ' + sp.branch.animal + ', whose main energy is ' + sp.mainTenGod.cn + ' ' + sp.mainTenGod.en + '. The partner tends to carry that quality into the home: ' + GOD_THEME[sp.mainTenGod.cn].split(';')[0] + '.', 'day branch main hidden stem'),
-      dayBranchRel.length ? pt('The spouse palace is touched by ' + dayBranchRel.map(function (x) { return x.cn + ' with the ' + x.between.filter(function (p) { return p !== 'day'; })[0] + ' pillar'; }).join(', ') + '. ' +
-        (dayBranchRel.some(function (x) { return x.type === 'branch-clash'; }) ? 'A clash here points to movement in home and partnership: relocations, time apart, or a relationship that needs deliberate maintenance. ' : '') +
-        (dayBranchRel.some(function (x) { return x.type === 'branch-combine' || x.type === 'branch-half-trine'; }) ? 'A combination here shows strong attachment and a partner woven into family or work life. ' : '') +
-        (dayBranchRel.some(function (x) { return x.type === 'branch-punish' || x.type === 'branch-harm' || x.type === 'branch-self-punish'; }) ? 'Punishment or harm asks for patience with unspoken resentment; say things early.' : ''), 'branch relations on the day pillar') : null,
-      male && w.companion >= 30 ? pt('Companion stars are heavy. For a man this brings competition around partners and money. Keep finances and friendships clearly separated from the relationship.', 'companion weight ' + Math.round(w.companion)) : null,
-      !male && gw('伤官') >= 15 ? pt('Hurting Officer is strong. High standards and a sharp tongue can press on the husband star, so pick a partner who is secure and respects your independence.', '伤官 weight ' + Math.round(gw('伤官'))) : null,
-      loveYears.length ? pt('Relationship windows ahead: ' + loveYears.map(function (a) { return a.year + ' (' + a.gz + ')'; }).join(', ') + '. These years bring the spouse star, Peach Blossom, or a combination with the day pillar.', 'annual pillars against the day pillar') : null,
-      loveRisk.length ? pt('Years that clash the spouse palace: ' + loveRisk.map(function (a) { return a.year + ' (' + a.gz + ')'; }).join(', ') + '. Expect change at home. Committed couples do well to plan a shared move or project so the change has somewhere useful to go.', 'annual branch clashing the day branch') : null,
-      harmonyM ? pt('Qi Men: Six Harmony 六合, the relationship marker, sits in ' + describePalace(harmonyM) + ' It is ' + tend(harmonyM) + ' for partnership.', 'hour chart, 六合 palace') : null,
-      partnerM && selfM ? pt('Qi Men: the partner marker ' + partnerStem + ' sits in ' + partnerM.palaceName + ' with ' + partnerM.door + ', while you sit in ' + selfM.palaceName + ' with ' + selfM.door + '. ' +
-        (partnerM.palace === selfM.palace ? 'Both share one palace, a sign of closeness and shared direction.' : 'Compare the two palaces: the stronger one sets the pace in the relationship.'), 'hour chart, day stem and ' + partnerStem + ' on the heaven plate') : null
-    ]);
+    var spouseEl = male ? st.roles.wealth : st.roles.power, sp = b.spousePalace;
+    push(M.love, pt('The spouse star is ' + cap(spouseEl) + ' (' + spouseGods.join(' / ') + '). ' + (spouseW === 0 ? 'It does not appear in the natal chart. Relationships arrive through timing and often start later or follow a less conventional route.' : spouseW >= 30 ? 'It is prominent, so relationships are a major life theme and attraction comes easily. The work is in choosing well.' : stemGods.indexOf(spouseGods[0]) < 0 && stemGods.indexOf(spouseGods[1]) < 0 ? 'It sits only in the hidden stems: relationships are private, and tend to mature later.' : 'It is present at a moderate level, a workable base for commitment.'), 'spouse star weight ' + Math.round(spouseW)));
+    push(M.love, pt('The spouse palace is ' + sp.branch.cn + ' ' + sp.branch.animal + ', led by ' + sp.mainTenGod.cn + ' ' + sp.mainTenGod.en + '. The partner tends to bring that quality home: ' + GOD_THEME[sp.mainTenGod.cn].split(';')[0] + '.', 'day branch'));
+    if (dayRel.length) push(M.love, pt('The spouse palace meets ' + dayRel.map(function (x) { return x.cn + ' with the ' + x.between.filter(function (p) { return p !== 'day'; })[0] + ' pillar'; }).join(', ') + '. ' +
+      (dayRel.some(function (x) { return x.type === 'branch-clash'; }) ? 'A clash brings movement at home: relocation, time apart, or a relationship needing deliberate upkeep. ' : '') +
+      (dayRel.some(function (x) { return /combine|trine/.test(x.type); }) ? 'A combination ties the partner into family or work life. ' : '') +
+      (dayRel.some(function (x) { return /punish|harm/.test(x.type); }) ? 'Punishment or harm asks for patience with unspoken resentment; say things early.' : ''), 'day branch relations'));
+    if (male && w.companion >= 30) push(M.love, pt('Companion stars are heavy. For a man this brings competition around partners and money; keep finances and friendships separate from the relationship.', 'companion weight'));
+    if (!male && gw('伤官') >= 15) push(M.love, pt('Hurting Officer is strong. High standards press on the husband star, so choose a partner who is secure and respects your independence.', '伤官 weight'));
+    var loveYears = ahead.filter(function (a) { return spouseGods.indexOf(a.stemTenGod.cn) >= 0 || a.stars.indexOf('Peach Blossom') >= 0 || a.natalRelations.some(function (r) { return r.pillar === 'day' && (r.type === 'combine' || r.type === 'stem-combine'); }); });
+    var loveRisk = ahead.filter(function (a) { return a.natalRelations.some(function (r) { return r.pillar === 'day' && (r.type === 'clash' || r.type === 'same'); }); });
+    if (loveYears.length) push(M.love, pt('Relationship windows ahead: ' + yl(loveYears) + '.', 'years bringing the spouse star, Peach Blossom or a combination with the day pillar'));
+    if (loveRisk.length) push(M.love, pt('Years that press on the spouse palace: ' + yl(loveRisk) + '. Expect change at home; give it a shared project or move to go into.', 'annual branch clashing or repeating the day branch'));
 
-    // ---- Career ----
-    var careerM = role(q, 'career'), backM = role(q, 'backing');
-    var careerStyle = {
-      power: 'structured organisations, management lines and roles with formal authority. Titles, mandates and reputation matter and should be actively managed.',
-      output: 'building and expressing: product, brand, content, strategy, founding roles. You need room to create and will chafe under rigid hierarchy.',
-      wealth: 'commercial roles close to revenue: sales, business development, P&L ownership, trading and deal-making.',
-      resource: 'expertise-led roles: advisory, research, teaching, planning, specialist functions and work backed by credentials.',
-      companion: 'partnership and network-driven work: agency, brokerage, team sports of business, co-founding. Independence beats tight supervision.'
+    var style = {
+      power: 'structured organisations, management lines and roles with formal authority.', output: 'building and expressing: product, brand, strategy, founding roles. You need room to create.',
+      wealth: 'commercial roles close to revenue: sales, business development, P&L ownership, deal-making.', resource: 'expertise-led and strategy roles, backed by credentials, mentors and institutions.',
+      companion: 'partnership and network-driven work where independence beats tight supervision.'
     };
-    sec('career', 'Career', [
-      pt('The chart leans towards ' + careerStyle[ranked[0]], GROUPS[ranked[0]].label + ' dominant'),
-      w.power === 0 ? pt('No Officer or Seven Killings star appears. Authority has to be self-built: careers progress through skills, results and ventures more than through ladders.', 'no 官杀 in chart') :
-        gw('七杀') > gw('正官') ? pt('Seven Killings outweighs Direct Officer. You do your best work under pressure, in turnarounds, competitive markets and roles with clear stakes. Channel it with a skill or mentor (Output or Resource) so pressure becomes authority.', '七杀 ' + Math.round(gw('七杀')) + ' vs 正官 ' + Math.round(gw('正官'))) :
-          pt('Direct Officer leads the power stars. Steady advancement, good standing with superiors and rule-based environments suit you.', '正官 ' + Math.round(gw('正官')) + ' vs 七杀 ' + Math.round(gw('七杀'))),
-      gw('伤官') >= 12 && gw('正官') >= 8 ? pt('Hurting Officer meets Direct Officer. Expect recurring tension with bosses or policies. It eases when you hold a specialist or entrepreneurial mandate instead of a purely compliant one.', '伤官见官') : null,
-      pt('Industries aligned with your favourable elements: ' + st.favourable.map(function (e) { return cap(e) + ': ' + ELEMENT_USE[e].fields; }).join('. ') + '.', 'favourable elements'),
-      cur ? pt('Current ten-year cycle ' + cur.gz + ' (age ' + cur.startAge + ' to ' + cur.endAge + ', ' + cur.startYear + ' to ' + cur.endYear + ') carries ' + cur.stemTenGod.cn + ' on the stem and ' + cur.branchTenGod.cn + ' on the branch. Theme: ' + GOD_THEME[cur.stemTenGod.cn] + '. The second half shifts towards ' + GOD_THEME[cur.branchTenGod.cn].split(';')[0] + '.' +
-        (st.favourable.indexOf(cur.stem.element) >= 0 || st.favourable.indexOf(cur.branch.element) >= 0 ? ' The cycle brings a favourable element, so effort converts into results more readily.' : ' The cycle does not bring a favourable element, so progress depends on discipline and choosing battles.'), 'luck cycle against Day Master') : null,
-      careerM ? pt('Qi Men: the Open Door 开门, the career marker, sits in ' + describePalace(careerM) + ' Overall ' + tend(careerM) + ' for career. Opportunities tend to come from the ' + careerM.palaceName.match(/\((.*)\)/)[1] + ' direction or through people and matters of that palace.', 'hour chart, 开门 palace') : null,
-      backM ? pt('Qi Men: backing from authority (Zhi Fu) lands in ' + backM.palaceName + ' with ' + backM.door + ', ' + tend(backM) + '.', 'hour chart, 值符 palace') : null
-    ]);
+    push(M.career, pt('The chart leans towards ' + style[ranked[0]], GROUPS[ranked[0]].label + ' dominant'));
+    push(M.career, w.power === 0 ? pt('No Officer or Seven Killings star appears. Authority is self-built through skills, results and ventures more than through ladders.', 'no 官杀') :
+      gw('七杀') > gw('正官') ? pt('Seven Killings outweighs Direct Officer. You do your best work under pressure, in turnarounds and competitive markets. A skill or mentor (Output or Resource) turns the pressure into authority.', '七杀 vs 正官') :
+        pt('Direct Officer leads the power stars. Steady advancement, good standing with superiors and rule-based environments suit you.', '正官 vs 七杀'));
+    if (gw('七杀') >= 8 && w.resource >= 25) push(M.career, pt('Seven Killings feeds Resource (杀印相生): pressure converts into authority. This is a senior management and turnaround signature.', '七杀 with strong 印'));
+    if (gw('伤官') >= 12 && gw('正官') >= 8) push(M.career, pt('Hurting Officer meets Direct Officer: recurring tension with bosses or policy. It eases with a specialist or entrepreneurial mandate.', '伤官见官'));
+    push(M.career, pt('Industries aligned with your favourable elements. ' + st.favourable.map(function (e) { return cap(e) + ': ' + ELEMENT_USE[e].fields; }).join('. ') + '.', 'favourable elements'));
 
-    // ---- Wealth ----
     var wealthW = w.wealth, direct = gw('正财'), indirect = gw('偏财');
-    var wealthM = role(q, 'wealth'), capitalM = role(q, 'capital');
-    sec('wealth', 'Wealth', [
-      pt('Wealth element is ' + cap(st.roles.wealth) + '. ' + (wealthW === 0 ? 'No wealth star shows in the natal chart. Money follows skill and output, and arrives in the cycles and years that bring ' + cap(st.roles.wealth) + '. Build earning power first; do not chase money directly.' :
-        strong && wealthW >= 15 ? 'A capable Day Master with visible wealth stars: you can both earn and hold. Growth comes from taking on more scope.' :
-          !strong && wealthW >= 25 ? 'Wealth is heavy against a weaker Day Master. Opportunities are plentiful but tiring to carry. Use partners, teams, systems and learning to hold what you earn; over-reaching alone costs health or money.' :
-            strong ? 'Wealth stars are light against a strong Day Master. Hunger for achievement is high; create wealth through output, products and ventures and it will be retained.' :
-              'Wealth stars are modest. Steady accumulation and supported growth work better than big swings.'),
-        'wealth weight ' + Math.round(wealthW) + ', Day Master ' + st.level),
-      wealthW > 0 ? pt(direct >= indirect ? 'Direct Wealth leads: income is strongest from salary, recurring revenue and businesses you operate day to day.' : 'Indirect Wealth leads: income is strongest from deals, commissions, investments, side ventures and opportunities spotted early.', '正财 ' + Math.round(direct) + ' vs 偏财 ' + Math.round(indirect)) : null,
-      w.output >= 15 && wealthW >= 10 ? pt('Output feeds Wealth (食伤生财). Ideas, products, content and expertise convert into money. The more you publish and ship, the more you earn.', 'output ' + Math.round(w.output) + ' and wealth ' + Math.round(wealthW)) : null,
-      gw('劫财') >= 15 ? pt('Rob Wealth is prominent. Money leaks through friends, partners, guarantees and competitive spending. Avoid standing surety, document every joint venture and automate savings.', '劫财 weight ' + Math.round(gw('劫财'))) : null,
-      w.power >= 25 && wealthW >= 10 ? pt('Wealth feeds Power (财生官杀): money converts into status and responsibility, and brings obligations with it. Budget for taxes, compliance and commitments.', 'wealth and power both weighted') : null,
-      wealthM ? pt('Qi Men: the Life Door 生门, the profit marker, sits in ' + describePalace(wealthM) + ' This is ' + tend(wealthM) + ' for earning.', 'hour chart, 生门 palace') : null,
-      capitalM ? pt('Qi Men: capital (Wu 戊) sits in ' + capitalM.palaceName + ' with ' + capitalM.door + ' and ' + capitalM.spirit + ', ' + tend(capitalM) + (capitalM.void ? '. Void capital warns against committing funds you cannot leave idle.' : '.'), 'hour chart, 戊 on the heaven plate') : null
-    ]);
+    push(M.wealth, pt('Wealth element is ' + cap(st.roles.wealth) + '. ' + (wealthW === 0 ? 'No wealth star shows. Money follows skill and output; build earning power first.' :
+      strong && wealthW >= 15 ? 'A capable Day Master with visible wealth: you can both earn and hold. Growth comes from taking on more scope.' :
+        !strong && wealthW >= 25 ? 'Wealth is heavy against a weaker Day Master: opportunity is plentiful but tiring. Use partners, teams and systems to hold what you earn.' :
+          strong ? 'Wealth stars are light against a capable Day Master. Drive is high; create wealth through output and ventures and it will be kept.' : 'Wealth stars are modest. Steady accumulation works better than big swings.'), 'wealth weight ' + Math.round(wealthW) + ', Day Master ' + st.level));
+    if (wealthW > 0) push(M.wealth, pt(direct >= indirect ? 'Direct Wealth leads: income is strongest from salary, recurring revenue and businesses you run day to day.' : 'Indirect Wealth leads: income is strongest from deals, commissions, investments and side ventures.', '正财 ' + Math.round(direct) + ' vs 偏财 ' + Math.round(indirect)));
+    if (w.output >= 15 && wealthW >= 10) push(M.wealth, pt('Output feeds Wealth (食伤生财): ideas, products and expertise convert into money. The more you ship, the more you earn.', 'output and wealth weights'));
+    if (gw('劫财') >= 15) push(M.wealth, pt('Rob Wealth is prominent: money leaks through friends, partners and guarantees. Never stand surety; document every joint venture.', '劫财 weight'));
 
-    // ---- Investing ----
     var appetite = (indirect >= 12 ? 1 : 0) + (gw('七杀') >= 12 ? 1 : 0) + (gw('伤官') >= 12 ? 1 : 0) + (gw('劫财') >= 12 ? 1 : 0) - (direct >= 15 ? 1 : 0) - (gw('正印') >= 15 ? 1 : 0);
-    var goodYears = b.annual.filter(function (a) { return a.year >= nowYear && (st.favourable.indexOf(a.stem.element) >= 0 && st.favourable.indexOf(a.branch.element) >= 0); });
-    var wealthYears = b.annual.filter(function (a) { return a.year >= nowYear && (['正财', '偏财'].indexOf(a.stemTenGod.cn) >= 0 || ['正财', '偏财'].indexOf(a.branchTenGod.cn) >= 0); });
-    var cautionYears = b.annual.filter(function (a) {
-      return a.year >= nowYear && (a.stemTenGod.cn === '劫财' || a.natalRelations.some(function (r) { return r.type === 'clash' && (r.pillar === 'day' || r.pillar === 'month'); }));
+    push(M.investing, pt('Temperament: ' + (appetite >= 2 ? 'a high natural appetite for risk. Protect yourself with position limits, stop-losses and a fixed core you never trade.' : appetite <= -1 ? 'a conservative accumulator. Compounding, dividends, property and index-style holdings fit you better than timing the market.' : 'a balanced appetite. A steady core with a small, capped allocation for higher-risk ideas suits you.'), 'weights of 偏财, 七杀, 伤官, 劫财 against 正财 and 正印'));
+    push(M.investing, pt(strong ? 'A capable Day Master can carry direct investment decisions and concentrated positions, provided the diligence is done.' : 'A weaker Day Master does better with diversified or rules-based investing, and should avoid leverage that forces decisions under stress.', 'Day Master ' + st.level));
+    if (w.resource >= 25) push(M.investing, pt('Resource stars are strong: long-hold assets such as property and quality franchises match your patience. The risk is over-analysis and missed entry points.', 'resource weight'));
+    push(M.investing, pt('Sectors by element. Wealth element ' + cap(st.roles.wealth) + ': ' + ELEMENT_USE[st.roles.wealth].fields + '. Favourable ' + st.favourable.filter(function (e) { return e !== st.roles.wealth; }).map(function (e) { return cap(e) + ': ' + ELEMENT_USE[e].fields; }).join('. ') + '.', 'wealth and favourable elements'));
+    var good = ahead.filter(function (a) { return a.favourableCount === 2; });
+    var caution = ahead.filter(function (a) { return a.stemTenGod.cn === '劫财' || a.natalRelations.some(function (r) { return r.type === 'clash' && (r.pillar === 'day' || r.pillar === 'month'); }); });
+    if (good.length) push(M.investing, pt('Years where both stem and branch are favourable: ' + yl(good) + '. These are the windows to deploy.', 'annual pillars'));
+    if (caution.length) push(M.investing, pt('Caution years: ' + yl(caution) + '. Hold more cash and avoid new leverage.', 'Rob Wealth years or clashes to the day or month pillar'));
+    return M;
+  }
+
+  // ---- One Qi Men chart ----
+  function qm(q, male, name) {
+    var M = blank();
+    var self = role(q, 'self'), harmony = role(q, 'relationships'), partner = role(q, male ? 'wife' : 'husband');
+    var career = role(q, 'career'), back = role(q, 'backing'), boss = role(q, 'superiors'), peers = role(q, 'peers');
+    var profit = role(q, 'wealth'), capital = role(q, 'capital'), loss = role(q, 'hidden');
+    var dir = function (m) { return m.palaceName.match(/\((.*)\)/)[1]; };
+    push(M.overall, pt(cap(name) + ' is ' + q.label + '. Lead star ' + q.zhiFu.star.cn + ': ' + STAR_NOTE[q.zhiFu.star.cn] + '. Lead door ' + q.zhiShi.door.cn + ': ' + DOOR_NOTE[q.zhiShi.door.cn] + '.', name + ' header'));
+    if (self) push(M.overall, pt('You sit in ' + describePalace(self) + ' Overall ' + tend(self) + '.', name + ', day stem on the heaven plate'));
+    q.global.forEach(function (g) { push(M.overall, pt(g.cn + ': ' + g.en + '.', name + ', whole-chart pattern')); });
+    push(M.overall, pt('Void palaces: ' + q.void.palaces.map(function (p) { return q.palaces[p].name.cn + ' ' + p; }).join(', ') + '. Matters there feel empty or delayed. Horse star in ' + q.palaces[q.horse.palace].name.cn + ' ' + q.horse.palace + ': the direction of movement.', name + ', void and horse'));
+    if (harmony) push(M.love, pt('Six Harmony 六合, the relationship marker, sits in ' + describePalace(harmony) + ' It is ' + tend(harmony) + ' for partnership.', name + ', 六合'));
+    if (partner && self) push(M.love, pt('The partner marker ' + (male ? '乙' : '庚') + ' sits in ' + partner.palaceName + ' with ' + partner.door + ', ' + partner.star + ' and ' + partner.spirit + ' (' + tend(partner) + '). ' + (partner.palace === self.palace ? 'You share one palace: closeness and a common direction.' : relation(self.palace, partner.palace)), name + ', partner and self palaces'));
+    if (career) push(M.career, pt('The Open Door 开门, the career marker, sits in ' + describePalace(career) + ' Overall ' + tend(career) + '. Openings tend to come from the ' + dir(career) + '.' + (self && career.palace !== self.palace ? ' ' + relation(self.palace, career.palace) : ''), name + ', 开门'));
+    if (back) push(M.career, pt('Backing from authority (Chief 值符) lands in ' + back.palaceName + ' with ' + back.door + ': ' + tend(back) + '.' + (back.notes.length ? ' Conditions: ' + back.notes.join(', ') + '.' : ''), name + ', 值符'));
+    if (boss && peers) push(M.career, pt('Superiors sit in ' + boss.palaceName + ' (' + boss.rating + '), peers in ' + peers.palaceName + ' (' + peers.rating + ').', name + ', year and month stems'));
+    if (profit) push(M.wealth, pt('The Life Door 生门, the profit marker, sits in ' + describePalace(profit) + ' This is ' + tend(profit) + ' for earning.' + (self && profit.palace !== self.palace ? ' ' + relation(self.palace, profit.palace) : ''), name + ', 生门'));
+    if (capital) push(M.wealth, pt('Capital (Wu 戊) sits in ' + capital.palaceName + ' with ' + capital.door + ' and ' + capital.spirit + ': ' + tend(capital) + (capital.void ? '. Void capital warns against committing funds you cannot leave idle.' : '.'), name + ', 戊'));
+    if (profit) push(M.investing, pt(profit.void ? 'The profit palace is void: returns arrive late or smaller than promised. Favour patience over new commitments.' : profit.rating === 'favourable' ? 'The profit palace is supportive: conditions favour deploying capital with normal diligence.' : profit.rating === 'unfavourable' ? 'The profit palace is under strain: defend capital and avoid forcing returns.' : 'The profit palace is mixed: be selective and size positions modestly.', name + ', 生门 condition'));
+    if (loss) push(M.investing, pt('Black Tortoise 玄武, the marker of hidden loss, sits in ' + loss.palaceName + ' with ' + loss.door + ' and ' + loss.star + '. Verify hardest the offers that arrive from the ' + dir(loss) + ' or through the matters of that palace.', name + ', 玄武'));
+    return M;
+  }
+
+  // ---- One calendar year against the natal chart ----
+  function annual(result, f) {
+    var b = result.bazi, a = f.pillar, st = b.strength, male = result.input.gender === 'male', strong = st.supportScore >= 50;
+    var M = blank();
+    var basis = f.year + ' ' + a.gz + ' against the natal chart';
+    var rels = a.natalRelations;
+    var hit = function (types, pillar) { return rels.some(function (r) { return types.indexOf(r.type) >= 0 && (!pillar || r.pillar === pillar); }); };
+    push(M.overall, pt(f.year + ' is ' + a.gz + ', the ' + a.name + ' year (age ' + a.age + '). It brings ' + a.stemTenGod.cn + ' ' + a.stemTenGod.en + ' on the stem and ' + a.branchTenGod.cn + ' ' + a.branchTenGod.en + ' on the branch. Stem theme: ' + GOD_THEME[a.stemTenGod.cn] + '.', basis));
+    push(M.overall, pt(['Neither element of the year is favourable to your chart. Keep plans conservative and protect energy.', 'One of the year\'s two elements is favourable. Results are selective: push where the helpful element applies.', 'Both elements of the year are favourable. This is a year to push.'][a.favourableCount], 'year elements against favourable elements'));
+    var groups = {};
+    rels.forEach(function (r) { (groups[r.pillar] = groups[r.pillar] || []).push(r.cn); });
+    Object.keys(groups).forEach(function (p) { push(M.overall, pt('The year meets your ' + p + ' pillar (' + groups[p].join(', ') + '), which governs ' + PILLAR_AREA[p] + '. ' + (hit(['clash'], p) ? 'A clash forces change there.' : hit(['same'], p) ? 'A repeat (伏吟) brings the same issue back for a decision.' : hit(['combine', 'stem-combine', 'half-trine'], p) ? 'A combination pulls that area closer and ties up attention.' : 'Expect friction that needs patience.'), basis)); });
+    if (a.luckCycle) push(M.overall, pt('The year sits inside the ' + a.luckCycle + ' ten-year cycle, which sets the background.', 'luck cycle'));
+    if (a.stars.length) push(M.overall, pt('Stars active this year: ' + a.stars.join(', ') + '.', 'annual branch'));
+
+    var spouseGods = male ? ['正财', '偏财'] : ['正官', '七杀'];
+    var starIn = spouseGods.indexOf(a.stemTenGod.cn) >= 0 || spouseGods.indexOf(a.branchTenGod.cn) >= 0;
+    push(M.love, pt(starIn ? 'The spouse star arrives this year. Singles meet serious prospects; couples face a commitment decision.' : 'The spouse star is not carried by this year, so relationships follow the tone you set.', basis));
+    if (a.stars.indexOf('Peach Blossom') >= 0) push(M.love, pt('Peach Blossom is active: attraction and social visibility rise. Good for meeting people; committed couples keep boundaries clear.', 'annual branch'));
+    if (hit(['clash'], 'day')) push(M.love, pt('The year clashes your spouse palace: change at home, travel or time apart. Plan a shared move or project.', basis));
+    else if (hit(['same'], 'day')) push(M.love, pt('The year repeats your spouse palace (伏吟): an old issue at home returns and wants resolving.', basis));
+    else if (hit(['combine', 'stem-combine'], 'day')) push(M.love, pt('The year combines with your day pillar: closeness and commitment are favoured.', basis));
+
+    push(M.career, pt(GOD_CAREER[a.stemTenGod.cn] + ' In the second half the branch takes over: ' + GOD_CAREER[a.branchTenGod.cn], 'annual ten gods'));
+    if (hit(['clash'], 'month')) push(M.career, pt('The year clashes your month pillar, the career palace: expect a change of role, reporting line or workplace. Steer it; do not wait for it.', basis));
+    else if (hit(['combine', 'stem-combine', 'half-trine'], 'month')) push(M.career, pt('The year combines with your month pillar: alliances and sponsors form around your work.', basis));
+    if (a.stars.indexOf('Nobleman') >= 0) push(M.career, pt('A Nobleman star is active: help arrives from senior people. Ask for it.', 'annual branch'));
+    if (a.stars.indexOf('Travelling Horse') >= 0) push(M.career, pt('The Travelling Horse is active: travel, relocation or a new market.', 'annual branch'));
+
+    push(M.wealth, pt(GOD_WEALTH[a.stemTenGod.cn] + ' Later in the year: ' + GOD_WEALTH[a.branchTenGod.cn], 'annual ten gods'));
+    var wealthIn = ['正财', '偏财'].indexOf(a.stemTenGod.cn) >= 0 || ['正财', '偏财'].indexOf(a.branchTenGod.cn) >= 0;
+    if (wealthIn) push(M.wealth, pt(strong ? 'A wealth star lands on a chart that can carry it: a year to grow income.' : 'A wealth star lands on a chart with limited capacity: opportunity rises and so does strain. Scale commitments to what you can hold calmly.', 'wealth star against Day Master strength'));
+    if (a.stars.indexOf('Void') >= 0) push(M.wealth, pt('The year branch is void for your day pillar: some gains look bigger on paper than they turn out. Bank what is real.', 'day void'));
+
+    var danger = a.stemTenGod.cn === '劫财' || hit(['clash'], 'day') || hit(['clash'], 'month');
+    push(M.investing, pt(a.favourableCount === 2 && !danger ? 'Stance: deploy. Elements support you and no major pillar is under attack.' : danger && a.favourableCount === 0 ? 'Stance: defend. Hold cash, cut leverage and delay new commitments.' : danger ? 'Stance: selective. The year carries a clash or Rob Wealth, so no new leverage, and stage entries.' : 'Stance: selective. Add to quality on your own schedule.', 'favourable elements and clashes'));
+    push(M.investing, pt('Sectors matching the year\'s helpful energy: ' + [a.stem.element, a.branch.element].filter(function (e, i, arr) { return st.favourable.indexOf(e) >= 0 && arr.indexOf(e) === i; }).map(function (e) { return cap(e) + ' (' + ELEMENT_USE[e].fields + ')'; }).join('; ') || 'none stand out; stay with your core holdings', 'year elements'));
+    return M;
+  }
+
+  var SCOPES = {
+    hour: { title: 'Hour chart', note: 'Your destiny chart. The lifelong pattern from Bazi, with the birth-hour Qi Men chart for direction and people.' },
+    day: { title: 'Day chart', note: 'Your own conduct, marriage and close circle, from the Qi Men chart of your birth day.' },
+    year: { title: 'Year chart', note: 'Family background and the environment you were born into, from the Qi Men chart of your birth year.' },
+    forecast: { title: 'Forecast year', note: 'One calendar year: its Bazi pillar against your chart, and its Qi Men chart read from your position.' }
+  };
+
+  /** Reading for one scope: {overall, love, career, wealth, investing}, each a list of points. */
+  function matrix(result, scope, nowYear) {
+    var male = result.input.gender === 'male';
+    var merge = function (a, b) { var o = blank(); CATS.forEach(function (c) { o[c] = a[c].concat(b[c]); }); return o; };
+    if (scope === 'hour') return merge(natal(result, nowYear), qm(result.qimen.hour, male, 'hour chart'));
+    if (scope === 'day') return qm(result.qimen.day, male, 'day chart');
+    if (scope === 'year') return qm(result.qimen.year, male, 'year chart');
+    var M = merge(annual(result, result.forecast), qm(result.forecast.qimen, male, result.forecast.year + ' Qi Men chart'));
+    M.investing.push(pt('This is a reading of tendencies for reflection. It is not financial advice.', 'note'));
+    return M;
+  }
+
+  function timing(result, nowYear) {
+    var st = result.bazi.strength;
+    return result.bazi.annual.filter(function (a) { return a.year >= nowYear; }).map(function (a) {
+      var rel = a.natalRelations.filter(function (r) { return r.type === 'clash' || r.type === 'combine' || r.type === 'same'; }).map(function (r) { return r.cn + ' ' + r.pillar; });
+      return pt(a.year + ' ' + a.gz + ' ' + a.name + ' (age ' + a.age + '): ' + a.stemTenGod.cn + ' over ' + a.branchTenGod.cn + '. ' + ['Keep plans conservative.', 'Selective results.', 'A year to push.'][a.favourableCount] + (rel.length ? ' Activates ' + rel.join(', ') + '.' : '') + (a.stars.length ? ' Stars: ' + a.stars.join(', ') + '.' : ''), 'annual pillar in cycle ' + (a.luckCycle || 'pre-luck'));
     });
-    var lossM = role(q, 'hidden');
-    sec('investing', 'Investing', [
-      pt('Temperament: ' + (appetite >= 2 ? 'a high natural appetite for risk. You spot opportunities early and act fast. Protect yourself with position limits, stop-losses and a fixed core you never trade.' :
-        appetite <= -1 ? 'a conservative accumulator. Compounding, dividends, property and index-style holdings fit you better than timing the market.' :
-          'a balanced appetite. A core of steady holdings with a small, clearly capped allocation for higher-risk ideas suits you.'),
-        'weights of 偏财, 七杀, 伤官, 劫财 against 正财 and 正印'),
-      pt(strong ? 'A stronger Day Master can carry direct investment decisions and concentrated bets, provided due diligence is done.' : 'A weaker Day Master does better with diversified, professionally managed or rules-based investing, and should avoid leverage that forces decisions under stress.', 'Day Master ' + st.level),
-      w.resource >= 25 ? pt('Resource stars are strong. Long-hold assets such as property, land and quality franchises match your patience. The risk is over-analysis and missing entry points.', 'resource weight ' + Math.round(w.resource)) : null,
-      gw('劫财') >= 12 ? pt('Avoid pooled investments with friends and informal lending. Rob Wealth turns shared money into disputes.', '劫财 present') : null,
-      pt('Sectors aligned with your wealth and favourable elements: ' + cap(st.roles.wealth) + ' (' + ELEMENT_USE[st.roles.wealth].fields + ')' +
-        (st.favourable.indexOf(st.roles.wealth) < 0 ? '. Wealth is not among your favourable elements, so enter these through ' + list(st.favourable.map(cap)) + ' sectors or with support in place' : '') + '.', 'wealth element and favourable elements'),
-      wealthYears.length ? pt('Years that bring wealth stars: ' + wealthYears.map(function (a) { return a.year + ' (' + a.gz + ', ' + a.stemTenGod.cn + '/' + a.branchTenGod.cn + ')'; }).join(', ') + '. ' + (strong ? 'These are windows to deploy capital.' : 'Opportunity rises in these years, and so does strain; scale positions to what you can hold calmly.'), 'annual pillars') : null,
-      goodYears.length ? pt('Years where both stem and branch are favourable elements: ' + goodYears.map(function (a) { return a.year + ' (' + a.gz + ')'; }).join(', ') + '.', 'annual pillars against favourable elements') : null,
-      cautionYears.length ? pt('Caution years: ' + cautionYears.map(function (a) { return a.year + ' (' + a.gz + ')'; }).join(', ') + '. Rob Wealth years or clashes to the day or month pillar raise the odds of forced changes and leakage. Hold more cash and avoid new leverage.', 'annual pillars') : null,
-      lossM ? pt('Qi Men: Black Tortoise 玄武, the marker of hidden loss, sits in ' + lossM.palaceName + ' with ' + lossM.door + ' and ' + lossM.star + '. Be most careful with offers arriving from the ' + lossM.palaceName.match(/\((.*)\)/)[1] + ' direction or through the matters of that palace, and verify before funding.', 'hour chart, 玄武 palace') : null,
-      pt('This is a reading of tendencies for reflection. It is not financial advice; base investment decisions on your own research and a licensed adviser.', 'note')
-    ]);
+  }
 
-    // ---- Timing ----
-    sec('timing', 'Timing: the years ahead', b.annual.filter(function (a) { return a.year >= nowYear; }).map(function (a) {
-      var fav = (st.favourable.indexOf(a.stem.element) >= 0 ? 1 : 0) + (st.favourable.indexOf(a.branch.element) >= 0 ? 1 : 0);
-      var rel = a.natalRelations.filter(function (r) { return r.type === 'clash' || r.type === 'combine' || r.type === 'same'; }).map(function (r) { return r.cn + ' ' + r.pillar + ' pillar'; });
-      return pt(a.year + ' ' + a.gz + ' (age ' + a.age + '): ' + a.stemTenGod.cn + ' over ' + a.branchTenGod.cn + '. ' + cap(GOD_THEME[a.stemTenGod.cn]) + '. ' +
-        ['Elements run against the chart, so keep plans conservative.', 'One of the two elements helps; results are selective.', 'Both elements help; a year to push.'][fav] +
-        (rel.length ? ' Activates: ' + rel.join(', ') + '.' : '') + (a.stars.length ? ' Stars: ' + a.stars.join(', ') + '.' : ''), 'annual pillar in luck cycle ' + (a.luckCycle || 'pre-luck'));
-    }));
+  /** Prompt for an AI-written reading of one scope. Holds chart data only: no name, no birth date. */
+  function aiPrompt(result, scope, nowYear) {
+    var b = result.bazi, f = result.forecast;
+    var q = scope === 'forecast' ? f.qimen : result.qimen[scope];
+    var M = matrix(result, scope, nowYear);
+    var data = {
+      scope: scope === 'forecast' ? 'Forecast for ' + f.year + ' ' + f.gz + ' ' + f.name : SCOPES[scope].title + ': ' + SCOPES[scope].note,
+      person: { gender: result.input.gender, pillars: b.pillars.map(function (p) { return p.pillar + ' ' + p.gz + ' (' + p.tenGod.cn + ')'; }), signals: signals(result, nowYear), relations: b.interactions.map(function (x) { return x.chars + ' ' + x.cn; }), stars: b.stars.map(function (s) { return s.cn + ' ' + s.pillar; }) },
+      qimen: { label: q.label, lead: q.lead, zhiFu: q.zhiFu.star.cn, zhiShi: q.zhiShi.door.cn, patterns: q.global.map(function (g) { return g.cn; }), voidPalaces: q.void.palaces, referencePoints: q.destiny.map(function (m) { return { area: m.role, palace: m.palaceName, spirit: m.spirit, star: m.star, door: m.door, heaven: m.heaven, earth: m.earth, void: m.void, horse: m.horse, conditions: m.notes, tendency: m.rating }; }) },
+      annualPillar: scope === 'forecast' ? { year: f.year, pillar: f.gz, stem: f.pillar.stemTenGod.cn, branch: f.pillar.branchTenGod.cn, meetsNatal: f.pillar.natalRelations.map(function (r) { return r.cn + ' ' + r.pillar; }), stars: f.pillar.stars, favourableElementsInYear: f.pillar.favourableCount, luckCycle: f.pillar.luckCycle } : undefined,
+      baseline: CATS.reduce(function (o, c) { o[c] = M[c].map(function (p) { return p.text; }); return o; }, {})
+    };
+    return 'You are a Chinese metaphysics consultant writing a personal reading in the Joey Yap framework and vocabulary (Day Master, Ten Gods in English such as Direct Wealth and Seven Killings; Qi Men doors, stars and deities). ' +
+      'The chart below was computed by software and is correct: do not recalculate it. The "baseline" lists rule-based observations; weigh them against each other, resolve contradictions, say which factor dominates, and write something more insightful and personal than the baseline. ' +
+      (scope === 'forecast' ? 'Focus on what this specific year brings for this person. ' : scope === 'hour' ? 'This is the lifelong destiny reading. ' : 'Keep to what this chart governs, and relate it back to the person\'s Bazi where it sharpens the point. ') +
+      'Rules: tie every claim to a visible chart feature. Describe tendencies, never certainties. No predictions of death, illness or disaster. For investing, cover temperament, suitable styles, sectors by element and timing only; never name securities, give price targets or say buy or sell. Do not tell the person to leave or marry anyone. Plain, direct English for a senior business reader. No markdown.\n\n' +
+      'Reply with only a JSON object with exactly these keys: overall, love, career, wealth, investing. Each value is an object {"headline": one sentence conclusion, "reading": 90 to 140 words, "actions": array of exactly 3 short practical actions}.\n\nCHART DATA:\n' + JSON.stringify(data);
+  }
 
-    // ---- Qi Men destiny chart ----
-    var selfP = role(q, 'self');
-    sec('qimen', 'Qi Men destiny chart', [
-      pt('Birth chart is ' + q.label + ' (' + q.basis.termEn + ', ' + q.basis.yuan + ' yuan). Lead star (Zhi Fu) is ' + q.zhiFu.star.cn + ': ' + STAR_NOTE[q.zhiFu.star.cn] + '. Lead door (Zhi Shi) is ' + q.zhiShi.door.cn + ': ' + DOOR_NOTE[q.zhiShi.door.cn] + '. Together they describe the life mandate and the way it is carried out.', 'hour chart header'),
-      selfP ? pt('You sit in ' + describePalace(selfP) + ' Overall ' + tend(selfP) + '.', 'day stem on the heaven plate') : null
-    ].concat(q.global.map(function (g) { return pt(g.cn + ': ' + g.en + '.', 'whole-chart pattern'); })).concat([
-      pt('Void palaces: ' + q.void.palaces.map(function (p) { return q.palaces[p].name.cn + ' ' + p; }).join(', ') + ' (branches ' + q.void.branches.join('') + '). Matters governed by these palaces feel empty or delayed. Horse star in ' + q.palaces[q.horse.palace].name.cn + ' ' + q.horse.palace + ': the direction of movement and travel luck.', 'void and horse')
-    ]));
-
-    return S;
+  /** Flat section list, kept for the command-line report. */
+  function read(result, nowYear) {
+    var out = [];
+    ['hour', 'day', 'year', 'forecast'].forEach(function (scope) {
+      var M = matrix(result, scope, nowYear);
+      var t = scope === 'forecast' ? result.forecast.year + ' ' + result.forecast.gz + ' ' + result.forecast.name : SCOPES[scope].title;
+      CATS.forEach(function (c) { out.push({ id: scope + '-' + c, scope: scope, title: t + ': ' + CAT_TITLE[c], points: M[c] }); });
+    });
+    out.push({ id: 'timing', scope: 'hour', title: 'Timing: the years ahead', points: timing(result, nowYear) });
+    return out;
   }
 
   /** Compact signals for a human or AI reader who wants to write their own interpretation. */
@@ -250,5 +320,5 @@
     };
   }
 
-  return { read: read, signals: signals, GOD_THEME: GOD_THEME, STAR_NOTE: STAR_NOTE, DOOR_NOTE: DOOR_NOTE, SPIRIT_NOTE: SPIRIT_NOTE, ELEMENT_USE: ELEMENT_USE };
+  return { read: read, matrix: matrix, timing: timing, aiPrompt: aiPrompt, CATS: CATS, CAT_TITLE: CAT_TITLE, SCOPES: SCOPES, signals: signals, GOD_THEME: GOD_THEME, STAR_NOTE: STAR_NOTE, DOOR_NOTE: DOOR_NOTE, SPIRIT_NOTE: SPIRIT_NOTE, ELEMENT_USE: ELEMENT_USE };
 });

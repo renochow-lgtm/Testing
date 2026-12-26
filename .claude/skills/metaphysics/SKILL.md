@@ -30,7 +30,9 @@ node <skill-dir>/scripts/chart.js --date 1992-04-26 --time 20:30 --city Singapor
 - `--html FILE` also writes a self-contained visual report with the charts drawn as SVG. Always produce it and give it to the user (send the file, or publish it as an artifact where that is available). This is how you "draw" the charts.
 - `--city` must match the built-in list (`--cities` prints it). For any other place pass `--lon <degrees east>` and `--tz <IANA zone or UTC offset>`.
 - Default is clock time, which reproduces Joey Yap charts. `--true-solar` plots on true solar time instead; use it only when the user asks.
+- `--forecast YYYY` adds a forecast for that calendar year: its Bazi pillar against the natal chart and its own Qi Men chart, read from the person's position. Use it for questions such as "my 2027 Fire Goat year". Check the animal against the year the user gives (2027 is 丁未 Fire Goat, 2028 is 戊申 Earth Monkey) and confirm if they disagree.
 - `--year YYYY` sets the "current year" for luck and annual analysis.
+- The baseline reading is organised by chart (hour, day, year, forecast year) and by area (overall, love, career, wealth, investing).
 
 Read the `WARNING:` lines first. If clock time and true solar time give different hour pillars, say so in one line and keep reading the clock-time chart unless the user asks for the other. If the birth sits within minutes of a two-hour boundary on clock time, ask the user to confirm the time.
 
