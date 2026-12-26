@@ -236,6 +236,8 @@ table { border-collapse: collapse; width: 100%; }
 .ai-acts { margin: 2px 0 0; padding-left: 20px; }
 .ai-acts li { margin: 3px 0; }
 .ai-acts li::marker { color: var(--cat); }
+.ai-why { font-size: 14px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; }
+.ai-why b { font-weight: 600; }
 .evidence { margin-top: 10px; }
 .evidence summary { cursor: pointer; color: var(--muted); font-size: 14.5px; font-weight: 500; }
 .evidence[open] summary { margin-bottom: 10px; }

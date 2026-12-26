@@ -283,11 +283,17 @@
       var dayRel = b.interactions.filter(function (x) { return x.between && x.between.indexOf('day') >= 0 && x.type.indexOf('branch') === 0; });
       var spouseW = gw(spouseGods[0]) + gw(spouseGods[1]), wealthW = w.wealth;
       var appetite = (gw('偏财') >= 12 ? 1 : 0) + (gw('七杀') >= 12 ? 1 : 0) + (gw('伤官') >= 12 ? 1 : 0) + (gw('劫财') >= 12 ? 1 : 0);
-      S.overall = 3 + (st.supportScore >= 40 && st.supportScore <= 60 ? 0.5 : st.supportScore < 25 || st.supportScore > 75 ? -0.5 : 0) + 0.5 * cyc + 0.5 * Q.overall;
-      S.love = 3 + (spouseW === 0 ? -0.5 : spouseW <= 30 ? 0.5 : 0) + (dayRel.some(function (x) { return x.type === 'branch-clash'; }) ? -0.5 : 0) + (dayRel.some(function (x) { return /combine|trine/.test(x.type); }) ? 0.5 : 0) + 0.5 * Q.love;
-      S.career = 3 + (w.power > 0 && (w.resource >= 15 || w.output >= 15) ? 0.5 : 0) + (gw('七杀') >= 8 && w.resource >= 25 ? 0.5 : 0) - (gw('伤官') >= 12 && gw('正官') >= 8 ? 0.5 : 0) + 0.5 * Q.career;
-      S.wealth = 3 + (wealthW === 0 ? -0.5 : strong ? (wealthW >= 10 ? 1 : 0.5) : wealthW >= 25 ? -0.5 : 0) + (w.output >= 15 && wealthW >= 10 ? 0.5 : 0) - (gw('劫财') >= 15 ? 0.5 : 0) + 0.5 * Q.wealth;
-      S.investing = 3 + (strong ? 0.5 : 0) + (w.resource >= 25 ? 0.5 : 0) - (appetite >= 2 ? 0.5 : 0) - (gw('劫财') >= 12 ? 0.5 : 0) + 0.5 * Q.investing;
+      // Lifetime ratings are deliberately strict: a point is earned only by a clear feature, and half-measures score nothing.
+      var onStem = stemGods.indexOf(spouseGods[0]) >= 0 || stemGods.indexOf(spouseGods[1]) >= 0;
+      var spouseVoid = b.pillars.some(function (p) { return b.dayVoid.indexOf(p.branch.cn) >= 0 && p.hidden.some(function (h) { return spouseGods.indexOf(h.tenGod.cn) >= 0; }); });
+      S.love = 3 + (spouseW === 0 ? -0.5 : spouseW > 30 ? 0 : onStem ? 0.5 : 0) - (spouseVoid ? 0.5 : 0) +
+        (dayRel.some(function (x) { return x.type === 'branch-clash'; }) ? -0.5 : 0) + (dayRel.some(function (x) { return x.type === 'branch-combine'; }) ? 0.5 : 0) -
+        (dayRel.some(function (x) { return /punish|harm/.test(x.type); }) ? 0.5 : 0) + 0.5 * Q.love;
+      S.career = 3 + (w.power > 0 && (w.resource >= 15 || w.output >= 15) ? 0.5 : 0) + (gw('七杀') >= 8 && w.resource >= 25 ? 0.5 : 0) - (w.power === 0 ? 0.5 : 0) - (gw('伤官') >= 12 && gw('正官') >= 8 ? 0.5 : 0) + 0.5 * Q.career;
+      S.wealth = 3 + (wealthW === 0 ? -0.5 : strong ? (wealthW >= 15 ? 1 : wealthW >= 10 ? 0.5 : 0) : wealthW >= 25 ? -0.5 : 0) + (w.output >= 15 && wealthW >= 10 ? 0.5 : 0) - (gw('劫财') >= 15 ? 0.5 : 0) + 0.5 * Q.wealth;
+      S.investing = 3 + (strong ? 0.25 : -0.25) + (w.resource >= 25 ? 0.25 : 0) - (wealthW < 10 ? 0.25 : 0) - (appetite >= 2 ? 0.5 : 0) - (gw('劫财') >= 12 ? 0.5 : 0) + 0.5 * Q.investing;
+      var own = 3 + (st.supportScore >= 40 && st.supportScore <= 60 ? 0.5 : st.supportScore < 25 || st.supportScore > 75 ? -0.5 : 0) + 0.5 * cyc + 0.5 * Q.overall;
+      S.overall = 0.5 * own + 0.5 * (S.love + S.career + S.wealth + S.investing) / 4; // overall cannot outrun the four areas
     }
     var out = {};
     CATS.forEach(function (c) { var n = Math.max(1, Math.min(5, Math.round(S[c] + 1e-9))); out[c] = { stars: n, word: RATING_WORD[n] }; });
@@ -334,11 +340,15 @@
       ratings: CATS.reduce(function (o, c) { o[c] = ratings(result, scope, nowYear)[c].stars + ' of 5'; return o; }, {}),
       baseline: CATS.reduce(function (o, c) { o[c] = M[c].map(function (p) { return p.text; }); return o; }, {})
     };
-    return 'You are a Chinese metaphysics consultant writing a personal reading in the Joey Yap framework and vocabulary (Day Master, Ten Gods in English such as Direct Wealth and Seven Killings; Qi Men doors, stars and deities). ' +
-      'The chart below was computed by software and is correct: do not recalculate it. The "ratings" are star ratings already shown to the reader for each area: keep the tone of each area consistent with its rating. The "baseline" lists rule-based observations; weigh them against each other, resolve contradictions, say which factor dominates, and write something more insightful and personal than the baseline. ' +
-      (scope === 'forecast' ? 'Focus on what this specific year brings for this person. ' : scope === 'hour' ? 'This is the lifelong destiny reading. ' : 'Keep to what this chart governs, and relate it back to the person\'s Bazi where it sharpens the point. ') +
-      'Rules: tie every claim to a visible chart feature. Describe tendencies, never certainties. No predictions of death, illness or disaster. For investing, cover temperament, suitable styles, sectors by element and timing only; never name securities, give price targets or say buy or sell. Do not tell the person to leave or marry anyone. Plain, direct English for a senior business reader. No markdown.\n\n' +
-      'Reply with only a JSON object with exactly these keys: overall, love, career, wealth, investing. Each value is an object {"headline": one sentence conclusion, "reading": 90 to 140 words, "actions": array of exactly 3 short practical actions}.\n\nCHART DATA:\n' + JSON.stringify(data);
+    return 'You are a Chinese metaphysics consultant (Bazi and Qi Men Dun Jia) explaining a chart to an intelligent friend who has never studied the subject. ' +
+      'The chart below was computed by software and is correct: do not recalculate it. The "ratings" are star ratings already shown to the reader for each area: keep the tone of each area consistent with its rating. ' +
+      'The "baseline" lists rule-based observations in technical language; weigh them against each other, resolve contradictions, decide which factor matters most, and then translate the result into everyday language. ' +
+      (scope === 'forecast' ? 'Focus on what this specific year brings for this person. ' : scope === 'hour' ? 'This is the lifelong reading of the person. ' : 'Keep to what this chart covers, and relate it back to the person\'s nature where it sharpens the point. ') +
+      'HOW TO WRITE: plain, everyday English, as you would speak it. Say what it means in real life first: how it feels, what tends to happen, what to do. Short sentences. Use everyday comparisons where they help (for example "like a tree in winter that needs sunlight"). ' +
+      'Do not use Chinese characters, pinyin, or technical terms such as Day Master, Ten Gods, Hurting Officer, Seven Killings, Resource, stems, branches, palaces, doors, stars, deities or formation names in "headline", "reading" or "actions". Describe the effect instead: say "a pull towards speaking your mind and challenging the rules" and not "Hurting Officer". The five elements (Wood, Fire, Earth, Metal, Water) and animal years may be named. ' +
+      'Put the technical basis only in "why": one short sentence that names the one or two chart features behind the reading, each with a few plain words of explanation in brackets. ' +
+      'RULES: describe tendencies, never certainties. No predictions of death, illness or disaster. For investing, cover temperament, suitable styles, broad sectors and timing only; never name securities, give price targets or say buy or sell. Do not tell the person to leave or marry anyone. No markdown.\n\n' +
+      'Reply with only a JSON object with exactly these keys: overall, love, career, wealth, investing. Each value is an object {"headline": one plain sentence with the conclusion, "reading": 90 to 140 words, "actions": array of exactly 3 short practical actions, "why": one sentence}.\n\nCHART DATA:\n' + JSON.stringify(data);
   }
 
   /** Flat section list, kept for the command-line report. */

@@ -151,7 +151,7 @@
     if (state.sample === null) return '<div class="ai-bar"><p class="muted">AI-written readings are available when this page is opened in Claude and allowed to use it. The chart-based reading below is always shown.</p></div>';
     if (a && a.status === 'loading') return '<div class="ai-bar"><p class="ai-status" role="status"><span class="spin" aria-hidden="true"></span> Writing your ' + esc(scopeLabel(r, state.scope)) + ' reading. This can take up to a minute.</p><button type="button" class="ghost" data-ai="stop">Stop</button></div>';
     return '<div class="ai-bar"><button type="button" class="primary" data-ai="' + (a && a.status === 'done' ? 'again' : 'go') + '">' + (a && a.status === 'done' ? 'Rewrite AI reading' : 'Write my AI reading for ' + esc(scopeLabel(r, state.scope))) + '</button>' +
-      '<p class="muted">' + (a && a.status === 'error' ? '<span class="err">' + esc(a.msg) + '</span>' : a && a.status === 'done' ? 'Written by Claude from this chart.' : 'Claude reads the computed chart and writes a personal reading for all five areas. Uses your Claude usage.') + '</p></div>';
+      '<p class="muted">' + (a && a.status === 'error' ? '<span class="err">' + esc(a.msg) + '</span>' : a && a.status === 'done' ? 'Written by Claude from this chart.' : 'Claude reads the computed chart and explains all five areas in plain language. Uses your Claude usage.') + '</p></div>';
   }
 
   function readingBlock(r) {
@@ -167,7 +167,8 @@
       if (x && typeof x === 'object') {
         var acts = Array.isArray(x.actions) ? x.actions.slice(0, 5) : [];
         aiHtml = '<div class="ai-out"><p class="ai-head">' + esc(String(x.headline || '')) + '</p><p class="ai-text">' + esc(String(x.reading || '')) + '</p>' +
-          (acts.length ? '<ul class="ai-acts">' + acts.map(function (t) { return '<li>' + esc(String(t)) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
+          (acts.length ? '<ul class="ai-acts">' + acts.map(function (t) { return '<li>' + esc(String(t)) + '</li>'; }).join('') + '</ul>' : '') +
+          (x.why ? '<p class="ai-why"><b>Why the chart says this:</b> ' + esc(String(x.why)) + '</p>' : '') + '</div>';
       } else if (loading) aiHtml = '<div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>';
       var ev = pts.map(function (p) { return '<div class="point"><p>' + esc(p.text) + '</p><p class="basis">From: ' + esc(p.basis) + '</p></div>'; }).join('');
       return '<article class="card cat cat-' + c + '" id="cat-' + c + '"><header class="cat-head"><h3>' + I.CAT_TITLE[c] + '</h3>' + stars(Rt[c]) + '<span class="rate-word">' + Rt[c].stars + '/5 · ' + Rt[c].word + '</span></header><div class="cat-body">' + aiHtml +
