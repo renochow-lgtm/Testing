@@ -73,9 +73,12 @@ body, .card, .fact, .tab, .rate { transition: background-color .2s, color .2s, b
 :focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .error { color: var(--seal); margin-top: 12px; font-weight: 500; }
 
-.modebar { display: inline-flex; gap: 4px; margin-top: 16px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; max-width: 100%; }
+.modebar { display: inline-flex; gap: 4px; margin: 0 0 14px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; max-width: 100%; }
 .modebar button { background: transparent; border: 0; border-radius: 7px; padding: 8px 16px; font-weight: 600; color: var(--muted); transition: background-color .18s, color .18s; }
 .modebar button[aria-selected="true"] { background: var(--band); color: var(--band-ink); }
+.brief-tip { margin-top: 10px; font-size: 15px; }
+#today .section-head { margin-top: 4px; }
+#today-out > .section:first-child { margin-top: 6px; }
 .today-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .today-bar p { flex: 1 1 260px; font-size: 14.5px; }
 .fold-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; max-width: 80ch; font-size: 15px; }

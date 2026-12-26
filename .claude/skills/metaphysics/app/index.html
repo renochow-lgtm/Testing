@@ -20,6 +20,7 @@
 </header>
 
 <main class="wrap">
+  <div class="modebar" role="tablist" aria-label="View"><button type="button" role="tab" data-mode="today" aria-selected="false">Today</button><button type="button" role="tab" data-mode="chart" aria-selected="true">My birth chart</button></div>
   <form id="birth-form" class="card form" autocomplete="off">
     <div class="field"><label for="f-name">Name (optional)</label><input id="f-name" type="text" value=""></div>
     <div class="field"><label for="f-date">Birth date</label><input id="f-date" type="date" value="1984-12-16" min="1901-01-01" max="2099-12-31" required></div>
@@ -34,7 +35,6 @@
   </form>
   <p id="error" class="error" role="alert" hidden></p>
 
-  <div class="modebar" role="tablist" aria-label="View"><button type="button" role="tab" data-mode="chart" aria-selected="true">My chart and readings</button><button type="button" role="tab" data-mode="today" aria-selected="false">Today</button></div>
   <nav class="jump" aria-label="Sections"><a href="#summary">Summary</a><a href="#bazi">Bazi</a><a href="#qimen">Qi Men chart</a><a href="#reading">Ratings and reading</a><a href="#coach">Coach view</a></nav>
 
   <div id="today-out" hidden></div>

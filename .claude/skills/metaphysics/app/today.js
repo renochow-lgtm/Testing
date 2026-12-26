@@ -78,5 +78,21 @@
     return { blocks: blocks, day: { q: noon.qimen.day, dayGz: noon.bazi.pillars.filter(function (p) { return p.pillar === 'day'; })[0].gz, view: view(noon.qimen.day, natal) } };
   }
 
-  return { TASKS: TASKS, BLOCKS: BLOCKS, blockIndex: blockIndex, lifeStem: lifeStem, view: view, day: day };
+  /** Prompt for a plain-language daily brief. Sends chart results only: no name or birth date. */
+  function briefPrompt(D, dateText, nowIdx) {
+    var slim = function (v) { return { you: v.you.rating + (v.you.void ? ', void' : '') + ', standing in the ' + v.you.dir + ' with the ' + v.you.door + ' Door', tasks: v.tasks.reduce(function (o, t) { o[t.cat] = t.verdict + (t.dir && t.verdict !== 'avoid' ? ' (' + t.dir + ')' : ''); return o; }, {}) }; };
+    var data = {
+      date: dateText, currentBlock: nowIdx >= 0 ? D.blocks[nowIdx].label : 'not today: plan the whole day',
+      verdictKey: 'go = supported for this person; ok = workable with care; avoid = hold back. The bracket is the compass direction to face, sit in or travel towards.',
+      dayAsAWhole: { summary: slim(D.day.view), notes: D.day.view.notes },
+      blocks: D.blocks.map(function (b) { return { time: b.label, summary: slim(b.view) }; })
+    };
+    return 'You are a practical Qi Men Dun Jia adviser writing a short daily brief for a busy executive who has never studied the subject. The data below was computed by software for this person (each two-hour block mapped against their birth chart) and is correct: do not recalculate it. ' +
+      'Work out the pattern of the day: when this person is strongest, which windows suit which kind of task, and when to hold back. If "currentBlock" is a time, start from what to do now and only recommend windows from that block onward. Prefer daytime and evening windows (07:00 to 23:00) unless nothing else is good. ' +
+      'STYLE: plain everyday English, short sentences, speak to "you". No Chinese characters, pinyin or technical terms (no palaces, doors, stems, stars, deities, void); say "face North" or "sit in the North side of the room", and say what kind of activity suits. Be specific about times. ' +
+      'RULES: tendencies, never certainties; this is a timing aid, not a guarantee. No predictions of illness, death or disaster. For investing, speak only of reviewing or timing decisions; never name securities or say buy or sell. No markdown.\n\n' +
+      'Reply with only a JSON object: {"headline": one sentence summing up the day, "brief": 60 to 100 words, "windows": array of 2 to 4 objects {"time": the block, "use": what to do then and which direction to use, in one sentence}, "avoid": array of 1 to 3 short sentences on what to hold back and when, "tip": one practical sentence}.\n\nDATA:\n' + JSON.stringify(data);
+  }
+
+  return { briefPrompt: briefPrompt, TASKS: TASKS, BLOCKS: BLOCKS, blockIndex: blockIndex, lifeStem: lifeStem, view: view, day: day };
 });

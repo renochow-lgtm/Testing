@@ -237,6 +237,38 @@
       '<div class="qm-side"><div class="card detail"><h3>You in this period <span class="pill ' + view.you.rating + '">' + view.you.rating + '</span></h3><ul>' + view.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div></div></div>' +
       '<div class="card"><h3 class="card-h">Tasks by category</h3>' + taskList(view) + '</div>';
   }
+  function briefBlock(dateKey) {
+    var a = state.ai['brief|' + dateKey], x = a && a.status === 'done' ? a.data : null, loading = a && a.status === 'loading';
+    if (!state.sample && !x) return state.sample === null ? '<div class="ai-bar"><p class="muted">An AI-written daily brief is available when this page is opened in Claude and allowed to use it. The chart-based view below is always shown.</p></div>' : '';
+    var bar = loading ? '<div class="ai-bar"><p class="ai-status" role="status"><span class="spin" aria-hidden="true"></span> Writing your daily brief. This can take up to a minute.</p><button type="button" class="ghost" data-brief="stop">Stop</button></div>'
+      : '<div class="ai-bar"><button type="button" class="primary" data-brief="' + (x ? 'again' : 'go') + '">' + (x ? 'Rewrite my daily brief' : 'Write my daily brief') + '</button><p class="muted">' + (a && a.status === 'error' ? '<span class="err">' + esc(a.msg) + '</span>' : x ? 'Written by Claude from the charts below.' : 'Claude turns the day\'s charts into a short, plain-language plan. Uses your Claude usage.') + '</p></div>';
+    var body = '';
+    if (x) {
+      var arr = function (v) { return Array.isArray(v) ? v.slice(0, 4) : []; };
+      body = '<div class="card coach-hero"><p class="coach-kicker">Your daily brief</p><p class="coach-theme">' + esc(String(x.headline || '')) + '</p><p class="coach-pep">' + esc(String(x.brief || '')) + '</p></div>' +
+        '<div class="coach-grid"><div class="card coach-box c-strength"><h3>Best windows</h3><ul>' + arr(x.windows).map(function (w) { return '<li><b>' + esc(String(w && w.time || '')) + '</b> ' + esc(String(w && w.use || w)) + '</li>'; }).join('') + '</ul></div>' +
+        '<div class="card coach-box c-blind"><h3>Hold back</h3><ul>' + arr(x.avoid).map(function (t) { return '<li>' + esc(String(t)) + '</li>'; }).join('') + '</ul>' + (x.tip ? '<p class="brief-tip"><b>Tip:</b> ' + esc(String(x.tip)) + '</p>' : '') + '</div></div>';
+    } else if (loading) body = '<div class="card"><div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div></div>';
+    return body + bar;
+  }
+  function askBrief(fresh) {
+    var td = state.today, key = 'brief|' + td.key, now = new Date();
+    if (!state.sample || !td.data) return;
+    var d = td.date.split('-').map(Number), isToday = td.date === localIso(now);
+    var dateText = new Date(d[0], d[1] - 1, d[2]).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    ctl = new AbortController();
+    state.ai[key] = { status: 'loading' };
+    drawToday();
+    state.sample.json(T.briefPrompt(td.data, dateText, isToday ? T.blockIndex(now.getHours()) : -1), { signal: ctl.signal, cache: fresh ? false : { gcTime: 3600000 } }).then(function (data) {
+      if (!data || typeof data !== 'object' || !data.headline) throw { code: 'invalid_json' };
+      state.ai[key] = { status: 'done', data: data };
+    }).catch(function (e) {
+      var code = e && e.code;
+      if (GONE.indexOf(code) >= 0) { state.sample = null; delete state.ai[key]; }
+      else if (code === 'cancelled') delete state.ai[key];
+      else state.ai[key] = { status: 'error', msg: AI_ERR[code] || AI_ERR.upstream_error };
+    }).then(function () { if (state.mode === 'today') { var y = window.scrollY; drawToday(); window.scrollTo(0, y); } });
+  }
   function drawToday() {
     var box = $('today-out'), r = state.result, td = state.today, now = new Date();
     if (!r) return;
@@ -256,7 +288,7 @@
     box.innerHTML = '<section class="section" id="today"><div class="section-head"><h2>Today: ' + esc(nice) + '</h2><p>Charts for where you are now (your device clock, UTC' + (tz >= 0 ? '+' : '') + tz + '), mapped to your birth chart.</p></div>' +
       '<div class="card today-bar"><div class="field"><label for="t-date">Date</label><input type="date" id="t-date" value="' + td.date + '"></div><button type="button" class="ghost" data-today="now">Jump to now</button>' +
       '<p class="muted">You are read through your Life Stem <b class="han">' + esc(D.day.view.lifeStem) + '</b>, your birth palace (' + esc(D.day.view.home.dir) + '), birth door (' + esc(home.door.en) + ') and birth spirit (' + esc(home.spirit.en) + ').</p></div>' +
-      '<details class="fold"><summary>How the mapping works, and its limits</summary><div class="fold-body"><p>Each two-hour block and each day has its own Qi Men chart. Your birth day stem, called the Life Stem, is found on that chart: the palace it lands in is where you stand in that period. A task is judged by the palace holding its door or marker, and by whether that palace helps or works against yours.</p><p>Your birth palace, door and spirit come from your birth hour chart. Where they sit now shows whether your natural style is supported.</p><p>This follows the widely taught Life Stem method. It has not been checked against Joey Yap\'s own daily tools, and the day chart uses a convention that differs between schools. Treat verdicts as a tie-breaker between sound options.</p></div></details>' +
+      briefBlock(key) + '<details class="fold"><summary>How the mapping works, and its limits</summary><div class="fold-body"><p>Each two-hour block and each day has its own Qi Men chart. Your birth day stem, called the Life Stem, is found on that chart: the palace it lands in is where you stand in that period. A task is judged by the palace holding its door or marker, and by whether that palace helps or works against yours.</p><p>Your birth palace, door and spirit come from your birth hour chart. Where they sit now shows whether your natural style is supported.</p><p>This follows the widely taught Life Stem method. It has not been checked against Joey Yap\'s own daily tools, and the day chart uses a convention that differs between schools. Treat verdicts as a tie-breaker between sound options.</p></div></details>' +
       '<h3 class="sub">Through the day <span class="muted">· select a block. Letters show the direction to use.</span></h3><div class="scroll"><table class="grid tmatrix"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="muted fine">' + chip('go', 'Go') + ' supported for you · ' + chip('ok', 'Usable') + ' workable with care · ' + chip('avoid', '–') + ' avoid. From 23:00 the next day\'s pillar applies.</p></section>' +
       '<section class="section swap" id="today-block">' + momentBlock('This period: ' + B.label, '<span class="han">' + B.dayGz + '</span> day · <span class="han">' + B.hourGz + '</span> hour · <span class="han">' + B.q.label + '</span>', B.q, B.view) + '</section>' +
@@ -265,7 +297,7 @@
   function setMode(m) {
     state.mode = m;
     Array.prototype.forEach.call(document.querySelectorAll('.modebar [data-mode]'), function (b) { b.setAttribute('aria-selected', String(b.dataset.mode === m)); });
-    $('today-out').hidden = m !== 'today'; $('out').hidden = m === 'today'; document.querySelector('.jump').hidden = m === 'today';
+    $('today-out').hidden = m !== 'today'; $('out').hidden = m === 'today'; document.querySelector('.jump').hidden = m === 'today'; $('birth-form').hidden = m === 'today';
     if (m === 'today') drawToday();
   }
   document.querySelector('.modebar').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b && b.dataset.mode !== state.mode) setMode(b.dataset.mode); });
@@ -275,6 +307,7 @@
   }
   $('today-out').addEventListener('click', function (e) {
     var b = e.target.closest('[data-block]'); if (b) { pickBlock(b); return; }
+    var br = e.target.closest('[data-brief]'); if (br) { if (br.dataset.brief === 'stop') { if (ctl) ctl.abort(); } else askBrief(br.dataset.brief === 'again'); return; }
     if (e.target.closest('[data-today="now"]')) { state.today.date = null; state.today.block = null; state.today.key = null; drawToday(); }
   });
   $('today-out').addEventListener('keydown', function (e) { var b = e.target.closest('[data-block]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickBlock(b); } });
@@ -289,6 +322,7 @@
       state.picked = null;
       err.hidden = true;
       draw();
+      var bb = document.querySelector('.modebar [data-mode="chart"]'); if (bb) bb.textContent = 'My birth chart · ' + state.result.time.clock;
       if (state.mode === 'today') drawToday();
     } catch (e) { err.textContent = e.message; err.hidden = false; }
   }
@@ -344,9 +378,10 @@
 
   Array.prototype.forEach.call(document.querySelectorAll('.field.other'), function (f) { f.hidden = sel.value !== '__other'; });
   run();
+  if (!preset && state.result) setMode('today');
 
   // AI readings light up when the page runs inside Claude.
   if (window.claude && typeof window.claude.use === 'function') {
-    window.claude.use('sample').then(function (s) { state.sample = s || null; if (state.result) drawZone(false); }, function () { state.sample = null; if (state.result) drawZone(false); });
-  } else { state.sample = null; drawZone(false); }
+    window.claude.use('sample').then(function (s) { state.sample = s || null; if (state.result) { drawZone(false); if (state.mode === 'today') drawToday(); } }, function () { state.sample = null; if (state.result) { drawZone(false); if (state.mode === 'today') drawToday(); } });
+  } else { state.sample = null; drawZone(false); if (state.mode === 'today') drawToday(); }
 })();
