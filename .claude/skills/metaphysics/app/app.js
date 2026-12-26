@@ -23,7 +23,7 @@
   if (preset) {
     $('f-name').value = preset.name || '';
     $('f-date').value = preset.date; $('f-time').value = preset.time; $('f-gender').value = preset.gender;
-    $('f-solar').checked = preset.trueSolar !== false;
+    $('f-solar').checked = preset.trueSolar === true;
     if (preset.city && M.cities.some(function (c) { return c.name === preset.city; })) sel.value = preset.city;
     else { sel.value = '__other'; $('f-lon').value = preset.lon; $('f-utc').value = preset.utc; }
     if (preset.nowYear) nowYear = preset.nowYear;

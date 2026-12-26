@@ -13,7 +13,7 @@ You need five things. Ask once, in a single message, for whatever is missing:
 
 1. Birth date (Gregorian)
 2. Birth time on the clock, as exact as known
-3. Birthplace (city). Needed for true solar time.
+3. Birthplace (city). Sets the time zone, and true solar time if asked for.
 4. Gender (sets the direction of the luck cycles)
 5. What they want to focus on: love, career, wealth, investing, or a full reading
 
@@ -29,15 +29,15 @@ node <skill-dir>/scripts/chart.js --date 1992-04-26 --time 20:30 --city Singapor
 - `--format json` gives the same data structured.
 - `--html FILE` also writes a self-contained visual report with the charts drawn as SVG. Always produce it and give it to the user (send the file, or publish it as an artifact where that is available). This is how you "draw" the charts.
 - `--city` must match the built-in list (`--cities` prints it). For any other place pass `--lon <degrees east>` and `--tz <IANA zone or UTC offset>`.
-- `--no-true-solar` plots on clock time. Default is true solar time.
+- Default is clock time, which reproduces Joey Yap charts. `--true-solar` plots on true solar time instead; use it only when the user asks.
 - `--year YYYY` sets the "current year" for luck and annual analysis.
 
-Read the `WARNING:` lines first. If true solar time moved the hour pillar, or the birth sits within minutes of a two-hour boundary, tell the user before reading and offer the alternative chart.
+Read the `WARNING:` lines first. If clock time and true solar time give different hour pillars, say so in one line and keep reading the clock-time chart unless the user asks for the other. If the birth sits within minutes of a two-hour boundary on clock time, ask the user to confirm the time.
 
 ## 3. Conventions the engine follows
 
 - Year and month pillars change at the exact solar term (Li Chun for the year).
-- Day and hour pillars use true solar time at the birthplace. The day changes at 23:00.
+- Day and hour pillars use the clock time of birth by default (Joey Yap convention), or true solar time at the birthplace with `--true-solar`. The day changes at 23:00.
 - Luck cycles: start age from the distance to the nearest Jie term, three days to a year.
 - Qi Men is Zhuan Pan (rotating plates). Centre palace lodges in Kun 2; Tian Qin travels with Tian Rui.
 - Hour chart (the destiny chart): Chai Bu method. Ju from the solar term in force and the day pillar's Fu Tou.
@@ -65,6 +65,12 @@ Rules for the advice:
 - Investing: describe temperament, suitable styles, sectors by element, and favourable or cautious years. Never name specific securities, give price targets or tell the user to buy or sell. Close the investing section by noting it is not financial advice.
 - Love: describe patterns and timing. Do not tell someone to leave or marry a specific person.
 - Keep Chinese terms with pinyin or English on first use, for example 正财 Direct Wealth.
+
+## Joey Yap alignment
+
+The engine's hour chart and four pillars have been checked palace by palace against a Joey Yap chart and match on the default settings: clock time, Chai Bu, Zhuan Pan, Tian Qin lodged with Tian Rui at Kun 2, spirits in the order 值符 螣蛇 太阴 六合 白虎 玄武 九地 九天. Joey Yap's display repeats the Kun 2 contents in the centre palace; this engine shows only the earth stem there.
+
+Write readings in his vocabulary: Friend, Rob Wealth, Eating God, Hurting Officer, Direct and Indirect Wealth, Direct Officer, Seven Killings, Direct and Indirect Resource; Qi Men stars Grass, Grain, Impulse, Assistant, Connect, Heart, Pillar, Ambassador, Hero; doors Open, Rest, Life, Harm, Delusion, Scenery, Death, Fear; deities Chief, Surging Snake, Moon, Six Harmony, White Tiger, Black Tortoise, Nine Earth, Nine Heaven. Frame Bazi around the Day Master, the five structures (Companion, Output, Wealth, Influence, Resource) and the dominant ten gods as the person's profile. Do not reproduce text from his books, reports or software; the interpretation is your own, in the same framework.
 
 ## 5. Follow-up questions
 

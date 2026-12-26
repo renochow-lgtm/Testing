@@ -8,7 +8,7 @@ const eq = (name, got, want) => { if (got !== want) { failed++; console.log(`FAI
 const row = (q, ps) => ps.map((p) => { const c = q.palaces[p]; return c.spirit.cn + c.star.cn + c.door.cn + c.heaven.join('') + '/' + c.earth.join(''); }).join(' ');
 
 // 1. Singapore 1984-03-15 14:30 -> true solar 13:15. Yang dun 4 (Jing Zhe, lower yuan), hour 己未.
-let r = M.compute({ year: 1984, month: 3, day: 15, hour: 14, minute: 30, gender: 'male', city: 'Singapore', nowYear: 2026 });
+let r = M.compute({ year: 1984, month: 3, day: 15, hour: 14, minute: 30, gender: 'male', city: 'Singapore', trueSolar: true, nowYear: 2026 });
 eq('pillars', r.bazi.pillars.map((p) => p.gz).join(' '), '甲子 丁卯 戊申 己未');
 eq('true solar shift', r.time.shiftMinutes, -74);
 eq('luck cycles', r.bazi.luck.cycles.slice(0, 3).map((c) => c.gz).join(' '), '戊辰 己巳 庚午');
@@ -25,7 +25,7 @@ eq('hour top row 2', row(r.qimen.hour, [4, 9, 2]), '螣蛇天任杜门丁/己 �
 eq('door fu yin', r.qimen.hour.global.map((g) => g.cn).join(), '门伏吟');
 
 // 3. Singapore 1975 used UTC+7:30.
-r = M.compute({ year: 1975, month: 6, day: 22, hour: 8, minute: 5, gender: 'male', city: 'Singapore', nowYear: 2026 });
+r = M.compute({ year: 1975, month: 6, day: 22, hour: 8, minute: 5, gender: 'male', city: 'Singapore', trueSolar: true, nowYear: 2026 });
 eq('1975 offset', r.time.utcOffsetHours, 7.5);
 eq('1975 hour chart', r.qimen.hour.label + ' ' + r.qimen.hour.lead, '阴遁3局 戊辰');
 

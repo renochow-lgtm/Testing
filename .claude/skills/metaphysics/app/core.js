@@ -119,7 +119,7 @@
     var eot = equationOfTime(utc);
     var lmt = utc + lonMin * 60000;
     var tst = lmt + eot * 60000;
-    var useTrue = input.trueSolar !== false;
+    var useTrue = input.trueSolar === true; // default is clock time, the Joey Yap convention
     return {
       place: place, utcOffsetHours: off / 60, clockMs: wall, utcMs: utc,
       beijingMs: utc + 8 * 3600000, trueSolarMs: tst, chartMs: useTrue ? tst : wall,
@@ -580,7 +580,7 @@
     var cp = parts(t.chartMs);
     var warnings = [];
     if (clock.hour.gz !== solar.hour.gz || clock.day.gz !== solar.day.gz) {
-      warnings.push('True solar time changes the ' + (clock.day.gz !== solar.day.gz ? 'day and hour pillars' : 'hour pillar') +
+      warnings.push('Clock time and true solar time give different ' + (clock.day.gz !== solar.day.gz ? 'day and hour pillars' : 'hour pillars') + '. This chart uses ' + (t.trueSolarUsed ? 'true solar time' : 'clock time (matches Joey Yap charts)') +
         ': clock time gives ' + clock.day.gz + ' day ' + clock.hour.gz + ' hour, true solar time gives ' + solar.day.gz + ' day ' + solar.hour.gz + ' hour.');
     }
     var minsToBoundary = (function () { var m = mod(cp.h * 60 + cp.mi - 60, 120); return Math.min(m, 120 - m); })();

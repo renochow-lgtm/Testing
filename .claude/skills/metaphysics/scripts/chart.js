@@ -13,7 +13,7 @@
  *   --city NAME           birthplace from the built-in list (see --cities)
  *   --lon DEG --tz TZ     use instead of --city: longitude (east +) and IANA zone or UTC offset in hours
  *   --name TEXT           label for the report
- *   --no-true-solar       plot on clock time instead of true solar time
+ *   --true-solar          plot on true solar time. Default is clock time, which matches Joey Yap charts
  *   --year YYYY           "current year" for luck and annual analysis (default: this year)
  *   --format md|json      output to stdout (default md)
  *   --html FILE           also write a self-contained visual report (charts drawn as SVG)
@@ -44,7 +44,7 @@ if (!args.time || !/^\d{1,2}:\d{2}$/.test(args.time)) fail('--time HH:MM is requ
 const [year, month, day] = args.date.split('-').map(Number);
 const [hour, minute] = args.time.split(':').map(Number);
 const nowYear = args.year ? +args.year : new Date().getFullYear();
-const input = { year, month, day, hour, minute, gender: args.gender, name: args.name, trueSolar: !args['no-true-solar'], nowYear };
+const input = { year, month, day, hour, minute, gender: args.gender, name: args.name, trueSolar: !!args['true-solar'], nowYear };
 if (args.city) input.city = args.city;
 if (args.lon != null) input.lon = +args.lon;
 if (args.tz != null) input.tz = args.tz;

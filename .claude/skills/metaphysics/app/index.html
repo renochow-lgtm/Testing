@@ -14,7 +14,7 @@
   <div class="wrap">
     <p class="eyebrow">八字 · 奇门遁甲</p>
     <h1>Bazi and Qi Men chart reader</h1>
-    <p class="lede">Four Pillars with luck cycles, plus hour, day and year Qi Men charts (Zhuan Pan, Chai Bu), plotted on true solar time.</p>
+    <p class="lede">Four Pillars with luck cycles, plus hour, day and year Qi Men charts (Zhuan Pan, Chai Bu), plotted on clock time to match Joey Yap charts, with true solar time as an option.</p>
   </div>
 </header>
 
@@ -27,7 +27,7 @@
     <div class="field"><label for="f-city">Birthplace</label><select id="f-city"></select></div>
     <div class="field other" hidden><label for="f-lon">Longitude (east +)</label><input id="f-lon" type="number" step="0.01" min="-180" max="180" value="103.82"></div>
     <div class="field other" hidden><label for="f-utc">UTC offset (hours)</label><input id="f-utc" type="number" step="0.25" min="-12" max="14" value="8"></div>
-    <div class="field check"><input id="f-solar" type="checkbox" checked><label for="f-solar">Use true solar time</label></div>
+    <div class="field check"><input id="f-solar" type="checkbox"><label for="f-solar">Use true solar time (leave off to match Joey Yap charts)</label></div>
     <div class="field"><button type="submit" class="primary">Plot charts</button></div>
   </form>
   <p id="error" class="error" role="alert" hidden></p>
